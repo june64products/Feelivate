@@ -653,7 +653,6 @@ export default function LoginPage() {
             }}>Navigation</h4>
             {([
               { label: 'Features', onClick: () => setShowFeatures(true) },
-              { label: 'Pricing' },
               { label: 'About', onClick: () => setShowAbout(true) },
             ] as { label: string; onClick?: () => void }[]).map(item => (
               <p key={item.label}

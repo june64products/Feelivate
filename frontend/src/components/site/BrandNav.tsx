@@ -8,9 +8,12 @@ const clash = "'Clash Display', 'Inter', system-ui, sans-serif";
 const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
 
 // Single source of truth for the site's primary navigation links.
+// No "Pricing" tab: the product is free, and a pricing tab reads as a paywall
+// to someone who has not read a word yet. The answer lives on the home page
+// ("What it costs"), in the FAQ, and on /pricing itself — still linked from the
+// footer and still indexed for anyone who searches for it.
 export const NAV_LINKS = [
   { label: 'Features', to: '/features' },
-  { label: 'Pricing', to: '/pricing' },
   { label: 'About', to: '/about' },
   { label: 'Blog', to: '/blog' },
   { label: 'Contact', to: '/contact' },

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, MessageSquare, Lock, Mail, LineChart, Mic, Calendar, ChevronDown } from 'lucide-react';
+import { ArrowRight, MessageSquare, Lock, Mail, LineChart, Mic, Calendar, Check, ChevronDown } from 'lucide-react';
 import Seo, { SITE_URL } from '../components/site/Seo';
 import BrandNav from '../components/site/BrandNav';
 import SiteFooter from '../components/site/SiteFooter';
@@ -50,6 +50,18 @@ const USE_CASES = [
   { title: 'Fix your habits', desc: 'Replace willpower with a system that nudges you every single day.' },
 ];
 
+// What a founding member gets, mirrored from /pricing so the two never drift.
+const INCLUDED = [
+  'AI accountability partner (unlimited chats)',
+  'Goal-based weekly plan generation',
+  'The Lock-In Protocol',
+  'Daily personalized task emails',
+  'Voice journaling & emotion tracking',
+  'Streaks & daily check-ins',
+  'Weekly report cards',
+  'Google Calendar sync',
+];
+
 const FAQS = [
   // ── SEO brief FAQs (PAA-targeted) — order and wording from the Home page doc ──
   { q: 'What does an AI accountability partner do differently than a regular habit tracker?', a: 'A habit tracker logs what you did after the fact. An AI accountability partner builds the plan first, tells you the exact next action, and follows up if you skip it, so the accountability happens before the miss becomes a pattern, not after.' },
@@ -66,6 +78,8 @@ const FAQS = [
   { q: 'What is Feelivate?', a: 'Feelivate is an AI accountability partner that turns your goals into locked 7-day action plans, then keeps you accountable with daily task emails, streaks, weekly reports, and voice check-ins.' },
   { q: 'How is it different from a to-do app?', a: "To-do apps store tasks; Feelivate builds the plan for you, locks it so you can't quietly make it easier, and actively drives you to execute every day." },
   { q: 'How much does it cost?', a: 'Feelivate is currently free — founding members get full access to the best version at no cost.' },
+  { q: 'Will I be charged later?', a: "No surprise charges. There's no automatic billing today, and no card on file to charge. If paid plans launch in future, founding members will be told well in advance." },
+  { q: 'What do founding members get?', a: 'Everything — every feature unlocked, plus a say in where the product goes as an early user.' },
   { q: 'Do I have to talk to it?', a: 'No. You can type or send a voice memo. Feelivate reads your emotional state either way and adapts the plan.' },
   { q: 'What happens each week?', a: 'You get an honest report of what you actually did versus what you committed to, and the next week is generated — slightly harder as you improve.' },
 ];
@@ -339,6 +353,45 @@ export default function HomePage() {
                 <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.6, fontFamily: satoshi, fontWeight: 500 }}>{u.desc}</p>
               </div>
             ))}
+          </div>
+        </div>
+      </section>
+
+      {/* What it costs — the answer the removed "Pricing" tab used to imply.
+          It sits after the product has been shown, so "free" lands as the last
+          objection falling away rather than as the first thing to doubt. */}
+      <section style={{ padding: pad, borderBottom: '1px solid var(--border-subtle)' }}>
+        <div style={{ maxWidth: maxW, margin: '0 auto', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1fr 1fr', gap: isMobile ? '32px' : '56px', alignItems: 'center' }}>
+          <div>
+            <Kicker>What it costs</Kicker>
+            <h2 style={{ fontSize: isMobile ? '28px' : '40px', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1.08, margin: '14px 0 16px', fontFamily: clash }}>
+              Everything above, for nothing.
+            </h2>
+            <p style={{ fontSize: '15px', color: 'var(--text-secondary)', lineHeight: 1.7, fontFamily: satoshi, fontWeight: 500, marginBottom: '14px' }}>
+              Feelivate is free while it is in early access. Not a seven-day trial, not a limited tier with the useful half locked away — the full product, as founding members get it.
+            </p>
+            <p style={{ fontSize: '15px', color: 'var(--text-secondary)', lineHeight: 1.7, fontFamily: satoshi, fontWeight: 500 }}>
+              No credit card to start, no card on file, no automatic billing. If paid plans ever arrive, founding members hear about it well in advance.
+            </p>
+          </div>
+
+          <div style={{ border: '1px solid var(--border-medium)', borderRadius: '4px', padding: isMobile ? '28px 24px' : '34px 30px', background: 'var(--card-bg)' }}>
+            <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--accent-warm)', fontFamily: satoshi }}>Founding Member</span>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', margin: '14px 0 6px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: isMobile ? '44px' : '52px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.05em', lineHeight: 1 }}>Free</span>
+              <span style={{ fontSize: '14px', color: 'var(--text-muted)', fontFamily: satoshi, fontWeight: 500 }}>while in early access</span>
+            </div>
+            <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.6, fontFamily: satoshi, fontWeight: 500, marginBottom: '22px' }}>
+              Everything unlocked. No credit card. No automatic billing.
+            </p>
+            <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '26px' }}>
+              {INCLUDED.map((item) => (
+                <li key={item} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '13.5px', color: 'var(--text-primary)', fontFamily: satoshi, fontWeight: 500, lineHeight: 1.45 }}>
+                  <Check size={16} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--accent-warm)' }} /> {item}
+                </li>
+              ))}
+            </ul>
+            <PrimaryCta>Start Free</PrimaryCta>
           </div>
         </div>
       </section>
