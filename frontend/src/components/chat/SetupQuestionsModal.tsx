@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, ClipboardList } from 'lucide-react';
 import type { SetupQuestion } from '../../api';
 import { useWindowSize } from '../../hooks/useWindowSize';
 import StartDatePicker from '../mission/StartDatePicker';
-import { formatDay, localISODate, rollWeekendStart } from '../../lib/weekWindow';
+import { formatDay, localISODate } from '../../lib/weekWindow';
 
 const clashDisplay = "'Clash Display', 'Inter', sans-serif";
 const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
@@ -25,8 +25,10 @@ interface SetupQuestionsModalProps {
 export default function SetupQuestionsModal({ questions, onSubmit }: SetupQuestionsModalProps) {
     const [answers, setAnswers] = useState<string[]>(() => questions.map(() => ''));
     const [step, setStep] = useState<'answers' | 'start'>('answers');
-    // Weekend starts roll to Monday everywhere, so the default does too.
-    const [startDate, setStartDate] = useState<string>(() => rollWeekendStart(localISODate()));
+    // Default is today, even on a weekend: this is the first plan, and a first
+    // plan started on Thu–Sun is a short Week 0 by design. Rolling the default
+    // to Monday sent people a plan dated for a day they never picked.
+    const [startDate, setStartDate] = useState<string>(() => localISODate());
     const { isMobile } = useWindowSize();
 
     // The first (up to) 3 questions are the essentials (goal / time / level) the plan

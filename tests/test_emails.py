@@ -809,3 +809,81 @@ def test_google_mobile_browser_flow_hands_the_session_back_as_a_deep_link(client
     # the same person again is not "new"
     r = client.get("/auth/google/mobile/callback", params={"code": "4/again", "state": state}, follow_redirects=False)
     assert parse_qs(urlparse(r.headers["location"]).fragment)["is_new_user"] == ["0"]
+
+
+# ─── your week is waiting ────────────────────────────────────────────────────
+
+def test_plan_waiting_note_goes_once_the_morning_after_a_plan_was_left_unlocked(client, monkeypatch):
+    import app.email_service as es
+    from app.database import SessionLocal
+    from app.models import Session as UserSession, User
+
+    headers, uid = register(client, "waiting@example.com")
+    start = monday_of(date.today())
+    days = [(start + timedelta(days=i)).strftime("%b %d (%a)") for i in range(7)]
+    plan = {"week_number": 1, "theme": "First Keys", "days": [{"day": d, "action": f"Piano ({d})\nBare minimum: 5 min"} for d in days]}
+    t = date.today()
+    at_0903 = datetime(t.year, t.month, t.day, 9, 3, tzinfo=pytz.utc)
+    built = (at_0903 - timedelta(hours=13)).replace(tzinfo=None)   # last evening
+    fresh = (at_0903 - timedelta(hours=2)).replace(tzinfo=None)    # this morning, too soon
+    db = SessionLocal()
+    u = db.query(User).filter(User.id == uid).first()
+    u.preferred_notification_timezone = "UTC"          # alerts stay OFF: this note does not need them
+    db.add(UserSession(id="s-waiting", user_id=uid, focus="learn the piano", phase="planning", current_week=1,
+                       week_plan_json=json.dumps(plan), created_at=built, updated_at=built))
+    db.add(UserSession(id="s-fresh", user_id=uid, focus="just built", phase="planning", current_week=1,
+                       week_plan_json=json.dumps(plan), created_at=fresh, updated_at=fresh))
+    db.add(UserSession(id="s-locked", user_id=uid, focus="already going", phase="active", current_week=1,
+                       plan_start_date=start.isoformat(), week_plan_json=json.dumps(plan), created_at=built, updated_at=built))
+    db.commit()
+    db.close()
+
+    sent = []
+    monkeypatch.setattr(es, "send_plan_waiting_email", lambda to, name, plan, wk: sent.append((to, name, plan, wk)) or True)
+
+    es.run_plan_nudges(now_utc=at_0903.replace(hour=8, minute=30))   # not nine yet
+    assert sent == []
+    es.run_plan_nudges(now_utc=at_0903)
+    assert [s[0] for s in sent] == ["waiting@example.com"]
+    assert sent[0][2]["theme"] == "First Keys" and sent[0][3] == 1
+    es.run_plan_nudges(now_utc=at_0903.replace(minute=7))             # same morning: once
+    assert len(sent) == 1
+    es.run_plan_nudges(now_utc=at_0903 + timedelta(days=1))           # tomorrow: the fresh one is due, the first is not repeated
+    assert len(sent) == 2
+    db = SessionLocal()
+    rows = {s.id: s.plan_nudge_sent_at for s in db.query(UserSession).filter(UserSession.user_id == uid).all()}
+    db.close()
+    assert rows["s-waiting"] == at_0903.replace(tzinfo=None)
+    assert rows["s-fresh"] is not None
+    assert rows["s-locked"] is None
+
+
+def test_plan_waiting_note_names_their_week_and_first_real_day(monkeypatch):
+    import app.email_service as es
+    got = {}
+    monkeypatch.setattr(es, "_reminder_email", lambda **kw: got.update(kw) or True)
+    plan = {"theme": "Build the running habit", "days": [
+        {"day": "Dec 06 (Sun)", "action": "Rest day — recover.\nBare minimum: breathe."},
+        {"day": "Dec 07 (Mon)", "action": "Morning — 20-minute walk, 5 of it jogging.\nBare minimum: 10 minutes."},
+    ]}
+    assert es.send_plan_waiting_email("k@example.com", "Krishna Sahu", plan, 1) is True
+    assert got["subject"] == "Your Week 1 is built — it just needs a start"
+    body = " ".join(got["body_lines"])
+    assert "Krishna" in body and "Build the running habit" in body
+    assert "Day 1: Morning — 20-minute walk, 5 of it jogging." in body   # the first REAL day, first line only
+    assert "Rest day" not in body and "Dec 07" not in body               # no stale dates in a note that may land days later
+    assert "Let's go" in body and got["cta_label"] == "Open your plan"
+
+
+# ─── "I start today" means today ─────────────────────────────────────────────
+
+def test_i_start_today_means_today_even_on_a_saturday():
+    from types import SimpleNamespace
+    from app.main import _resolve_start_date
+
+    sat = "2026-11-21"                                               # the Saturday a real user signed up on
+    first = SimpleNamespace(current_week=1, plan_start_date=None)
+    assert _resolve_start_date(first, sat, sat) == sat               # the short Week 0 they asked for, not Monday
+    assert _resolve_start_date(first, sat, "2026-11-28") == "2026-11-30"   # a picked Saturday still rolls (the picker shows it)
+    later = SimpleNamespace(current_week=1, plan_start_date="2026-11-09")
+    assert _resolve_start_date(later, sat, sat) == "2026-11-23"      # a later week locked on a Saturday starts Monday

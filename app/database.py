@@ -178,6 +178,7 @@ def init_db():
                 "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS week_review_json TEXT;",
                 # ── NEW: plan lifecycle ──
                 "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS plan_start_date VARCHAR;",
+                "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS plan_nudge_sent_at TIMESTAMP;",
                 "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS is_completed INTEGER DEFAULT 0;",
                 "ALTER TABLE sessions ADD COLUMN IF NOT EXISTS session_report_json TEXT;",
                 # ── NEW: the user's own "why" (voice commitment) ──

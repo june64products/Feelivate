@@ -31,7 +31,7 @@ from .calendar_service import calendar_service
 from .google_login import google_login_service
 from .email_service import (
     generate_otp, send_verification_email, send_daily_task_email,
-    run_daily_email_scheduler, run_evening_reminders, run_week_review_emails,
+    run_daily_email_scheduler, run_evening_reminders, run_week_review_emails, run_plan_nudges,
 )
 from .security import (
     get_password_hash, verify_password, create_access_token, decode_access_token,
@@ -133,6 +133,15 @@ async def lifespan(app):
             trigger="cron",
             minute="*",
             id="week_review_emails",
+            replace_existing=True,
+        )
+        # "Your week is waiting" — the morning after a plan was built and left
+        # unlocked, once. Five of the first six real users stopped exactly there.
+        _scheduler.add_job(
+            run_plan_nudges,
+            trigger="cron",
+            minute="*",
+            id="plan_nudges",
             replace_existing=True,
         )
         # Storage limitation (GDPR Art 5(1)(e)) is an obligation, not a chore —
@@ -736,7 +745,7 @@ def _clean_reply_text(reply: str, has_plan: bool) -> str:
         # plan is still on screen; without one the model meant to send a plan and
         # didn't, so point the user at the one action that produces it.
         return (
-            "Here's your plan — take a look and tell me if you want anything changed."
+            "Here's your plan — if it looks right, hit Let's go. Or tell me what to change."
             if has_plan
             else "Got it. Say \"make a plan\" and I'll put that straight into your week."
         )
@@ -1649,8 +1658,15 @@ def _resolve_start_date(session_rec, today_iso: str, requested: Optional[str]) -
         raise HTTPException(status_code=400, detail=f"Pick a start within the next {MAX_START_LEAD_DAYS} days.")
     # A week runs to its Sunday, so a Saturday or Sunday start would be a 1–2
     # day stub. The same rule that rolls a weekend LOCK to Monday applies to a
-    # chosen weekend start (the client shows the roll before they commit).
-    chosen = _d.fromisoformat(_effective_lock_start(chosen.isoformat()))
+    # chosen weekend start (the client shows the roll before they commit) —
+    # with one exception: "I start today" means today. A session's first plan
+    # deliberately gets the short Week 0 that _projected_week_start gives it,
+    # and the picker had just promised "start right now"; rolling that to
+    # Monday here is how a Saturday signup got a plan dated for a Monday they
+    # never asked for, and left.
+    first_plan = not session_rec.plan_start_date
+    if not (first_plan and chosen == today):
+        chosen = _d.fromisoformat(_effective_lock_start(chosen.isoformat()))
     # A later week can never begin before the running one has ended.
     if session_rec.plan_start_date and _cur_wk and _cur_wk > 1:
         try:

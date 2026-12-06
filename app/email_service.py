@@ -1433,6 +1433,133 @@ def run_evening_reminders(now_utc: Optional[datetime] = None):
 
 
 # ╔══════════════════════════════════════════════════════════════╗
+# ║  "Your week is waiting" — a plan was built and never locked   ║
+# ╚══════════════════════════════════════════════════════════════╝
+
+PLAN_NUDGE_TIME = os.getenv("PLAN_NUDGE_TIME", "09:00")          # local to the user
+PLAN_NUDGE_MIN_AGE_HOURS = int(os.getenv("PLAN_NUDGE_MIN_AGE_HOURS", "12"))
+PLAN_NUDGE_MAX_AGE_DAYS = int(os.getenv("PLAN_NUDGE_MAX_AGE_DAYS", "10"))
+
+
+def send_plan_waiting_email(to_email: str, user_name: str, plan: dict, week_number: Optional[int]) -> bool:
+    """The morning after: the plan is built, nothing has started, one tap would.
+
+    Names the week and its first real task so the note is about THEIR plan,
+    not a generic reminder. No dates are quoted — a plan can sit for days and
+    the app re-fits the window when it is finally locked.
+    """
+    import html as _html
+    name = (user_name or "there").split()[0]
+    plan = plan if isinstance(plan, dict) else {}
+    theme = str(plan.get("theme") or "").strip()
+    days = [d for d in (plan.get("days") or []) if isinstance(d, dict) and d.get("action")]
+    first = next((d for d in days if not str(d["action"]).lower().startswith("rest day")), days[0] if days else None)
+    wk = f"Week {week_number}" if week_number is not None else "Your week"
+
+    body = [
+        f"Hey <strong style=\"color:{INK};\">{_html.escape(name)}</strong> — the week you built is still unlocked. "
+        f"Nothing in it starts until you say so.",
+    ]
+    if theme:
+        body.append(f"It's called <strong style=\"color:{INK};\">{_html.escape(theme)}</strong>.")
+    if first:
+        action = str(first["action"]).split("\n")[0].strip()
+        if len(action) > 150:
+            action = action[:149].rstrip() + "…"
+        body.append(f"Day 1: {_html.escape(action)}")
+    body.append("Open it, read it once more, and hit <strong>Let's go</strong> — today becomes Day 1. "
+                "Or tell your mentor what to change; one line is enough.")
+
+    return _reminder_email(
+        to_email=to_email,
+        subject=f"Your {wk} is built — it just needs a start",
+        eyebrow="Your week is waiting",
+        heading="One tap and it begins.",
+        body_lines=body,
+        cta_label="Open your plan",
+        accent=ACCENT,
+        footer_note="A one-time note, because you built a plan and didn't start it. "
+                    "There won't be another unless you switch alerts on.",
+    )
+
+
+def run_plan_nudges(now_utc: Optional[datetime] = None):
+    """Called every minute by APScheduler, like the other notes.
+
+    Five of the first six real users built a plan and left without locking it.
+    This is the one message for that moment: at PLAN_NUDGE_TIME in the user's
+    own timezone, the morning after the plan was built (at least
+    PLAN_NUDGE_MIN_AGE_HOURS old, so nobody is chased within the hour), once
+    per unlocked plan, and only for a plan built in the last
+    PLAN_NUDGE_MAX_AGE_DAYS — a week-old draft is a rebuild, not a nudge.
+
+    It goes to the address the account was created with whether or not alerts
+    are on: it is about something they just did, and it goes exactly once —
+    `plan_nudge_sent_at` is the record. Locking the plan, or any later plan
+    replacing it, ends the matter without a note.
+    """
+    import json as _json
+    from datetime import timedelta as _td
+    from .database import SessionLocal
+    from .models import Session as SessionModel, User
+
+    now_utc = now_utc or datetime.now(pytz.utc)
+    now_naive = now_utc.astimezone(pytz.utc).replace(tzinfo=None)
+    db = SessionLocal()
+    try:
+        rows = (
+            db.query(SessionModel, User)
+            .join(User, User.id == SessionModel.user_id)
+            .filter(
+                SessionModel.phase == "planning",
+                SessionModel.week_plan_json.isnot(None),
+                SessionModel.plan_nudge_sent_at.is_(None),
+            )
+            .all()
+        )
+        for session, user in rows:
+            try:
+                if getattr(session, "is_completed", 0):
+                    continue
+                built_at = session.updated_at or session.created_at
+                if built_at is None:
+                    continue
+                age = now_naive - built_at
+                if age < _td(hours=PLAN_NUDGE_MIN_AGE_HOURS) or age > _td(days=PLAN_NUDGE_MAX_AGE_DAYS):
+                    continue
+
+                tz_str = user.preferred_notification_timezone or "UTC"
+                try:
+                    user_tz = pytz.timezone(tz_str)
+                except Exception:
+                    user_tz = pytz.utc
+                now_local = now_utc.astimezone(user_tz)
+                since = _minutes_since(now_local, PLAN_NUDGE_TIME)
+                if since is None or not (0 <= since < SEND_GRACE_MINUTES):
+                    continue
+
+                recipient = _recipient_for(user)
+                if not recipient:
+                    continue
+                try:
+                    plan = _json.loads(session.week_plan_json or "{}")
+                except Exception:
+                    plan = {}
+                if not isinstance(plan, dict) or not plan.get("days"):
+                    continue
+
+                if send_plan_waiting_email(recipient, user.name, plan, session.current_week):
+                    session.plan_nudge_sent_at = now_naive
+                    db.commit()
+                    logger.info(f"[PlanNudge] sent → {_mask_email(recipient)} (session {session.id})")
+            except Exception as e:
+                logger.error(f"[PlanNudge] failed for session {getattr(session, 'id', '?')}: {e}")
+                db.rollback()
+    finally:
+        db.close()
+
+
+# ╔══════════════════════════════════════════════════════════════╗
 # ║  "Your review is in" — the evening a week's review is ready  ║
 # ╚══════════════════════════════════════════════════════════════╝
 

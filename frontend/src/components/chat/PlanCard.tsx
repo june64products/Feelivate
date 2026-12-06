@@ -5,7 +5,7 @@ import { useWindowSize } from '../../hooks/useWindowSize';
 import ConfirmDialog from '../workspace/ConfirmDialog';
 import { requestHowTo } from '../mission/HowToModal';
 import { isRestAction } from '../mission/missionTheme';
-import { projectedWeekWindow, daysBetween, formatDay, localISODate, rollWeekendStart, windowFrom } from '../../lib/weekWindow';
+import { projectedWeekWindow, daysBetween, formatDay, localISODate, windowFrom } from '../../lib/weekWindow';
 import { useExpandableDay, CLAMP_CHARS } from '../../lib/useExpandableDay';
 import StartDatePicker from '../mission/StartDatePicker';
 
@@ -62,7 +62,12 @@ export default function PlanCard({ plan, onApprove, onRequestChange, isApproved,
     // the roll-forward Monday), which the user may push out to get ready first.
     const chosenStart: string | null =
         typeof plan.start_date === 'string' && plan.start_date >= today && !isApproved ? plan.start_date : null;
-    const [startDate, setStartDate] = useState<string>(chosenStart ?? rollWeekendStart(defaultWindow.start));
+    // projectedWeekWindow already rolls a late-week lock to Monday for a later
+    // week and deliberately keeps a first plan on its own day (short Week 0);
+    // rolling again here undid that for first plans started on a weekend.
+    const [startDate, setStartDate] = useState<string>(chosenStart ?? defaultWindow.start);
+    const [tweakOpen, setTweakOpen] = useState(false);
+    const [tweakText, setTweakText] = useState('');
     const window_ = windowFrom(startDate);
     const lead = daysBetween(today, startDate);
 
@@ -83,6 +88,18 @@ export default function PlanCard({ plan, onApprove, onRequestChange, isApproved,
             setIsCollapsed(true);
             onApprove(startDate);
         }, 600);
+    };
+
+    // Tweak sends what the user typed — never a canned line. The old button
+    // fired "I want to change something in this plan" on its own, the mentor
+    // asked "what?", and the person had to find the chat box; the most engaged
+    // early user gave up right there.
+    const sendTweak = () => {
+        const text = tweakText.trim();
+        if (!text) return;
+        onRequestChange(text);
+        setTweakText('');
+        setTweakOpen(false);
     };
 
     // Collapsed pill at top — click to expand
@@ -337,13 +354,13 @@ export default function PlanCard({ plan, onApprove, onRequestChange, isApproved,
                 </button>
                 <button
                     data-tour="tweak"
-                    onClick={() => onRequestChange("I want to change something in this plan")}
+                    onClick={() => setTweakOpen(o => !o)}
                     style={{
                         padding: '12px 20px',
                         borderRadius: '100px',
                         border: '1px solid var(--accent-primary)',
-                        background: 'transparent',
-                        color: 'var(--text-primary)',
+                        background: tweakOpen ? 'var(--btn-primary-bg)' : 'transparent',
+                        color: tweakOpen ? 'var(--btn-primary-text)' : 'var(--text-primary)',
                         fontSize: '12px',
                         fontWeight: 700,
                         cursor: 'pointer',
@@ -358,6 +375,44 @@ export default function PlanCard({ plan, onApprove, onRequestChange, isApproved,
                     Tweak
                 </button>
             </div>
+
+            {/* Tweak composer — say what should change, then send */}
+            {tweakOpen && (
+                <div style={{ padding: '0 24px 20px' }}>
+                    <p style={{ margin: '0 0 8px', fontSize: '12.5px', fontWeight: 600, color: 'var(--text-secondary)', fontFamily: satoshi }}>
+                        What should change? One line is enough.
+                    </p>
+                    <textarea
+                        autoFocus
+                        value={tweakText}
+                        onChange={e => setTweakText(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendTweak(); } }}
+                        placeholder="e.g. make Wednesday lighter, or move everything to evenings"
+                        rows={2}
+                        style={{
+                            width: '100%', boxSizing: 'border-box', resize: 'vertical',
+                            padding: '12px 14px', borderRadius: '12px',
+                            border: '1px solid var(--border-medium)', background: 'var(--bg-input, var(--bg-surface))',
+                            color: 'var(--text-primary)', fontSize: '14px', lineHeight: 1.5, fontFamily: satoshi, outline: 'none',
+                        }}
+                    />
+                    <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '10px' }}>
+                        <button
+                            onClick={() => { setTweakOpen(false); setTweakText(''); }}
+                            style={{ padding: '10px 16px', borderRadius: '100px', border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-secondary)', fontSize: '12px', fontWeight: 700, cursor: 'pointer', fontFamily: satoshi, letterSpacing: '0.04em', textTransform: 'uppercase' }}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            onClick={sendTweak}
+                            disabled={!tweakText.trim()}
+                            style={{ padding: '10px 18px', borderRadius: '100px', border: 'none', background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-text)', fontSize: '12px', fontWeight: 700, cursor: tweakText.trim() ? 'pointer' : 'not-allowed', opacity: tweakText.trim() ? 1 : 0.5, fontFamily: satoshi, letterSpacing: '0.04em', textTransform: 'uppercase' }}
+                        >
+                            Send to mentor
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Approve animation overlay */}
             <AnimatePresence>
