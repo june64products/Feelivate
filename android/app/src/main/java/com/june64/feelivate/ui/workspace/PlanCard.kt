@@ -54,6 +54,7 @@ import com.june64.feelivate.ui.components.Lucide
 import com.june64.feelivate.ui.components.ModalCard
 import com.june64.feelivate.ui.components.ModalOverlay
 import com.june64.feelivate.ui.components.PillButton
+import com.june64.feelivate.ui.components.SwissField
 import com.june64.feelivate.ui.components.tap
 import com.june64.feelivate.ui.theme.EaseSilk
 import com.june64.feelivate.ui.theme.clash
@@ -112,7 +113,10 @@ fun PlanCard(plan: Plan, isFirstPlan: Boolean, onApprove: (String) -> Unit, onRe
     val planAge = plan.generatedDate?.let { WeekWindow.daysBetween(it, today) } ?: 0
     val isStale = planAge >= STALE_AFTER_DAYS
     val chosenStart = plan.startDate?.takeIf { it >= today }
-    var startDate by remember(plan) { mutableStateOf(chosenStart ?: WeekWindow.rollWeekendStart(defaultWindow.start)) }
+    // projectedWeekWindow already rolls a late-week lock to Monday for a later
+    // week and keeps a first plan on its own day (short Week 0); rolling again
+    // here undid that for first plans started on a weekend.
+    var startDate by remember(plan) { mutableStateOf(chosenStart ?: defaultWindow.start) }
     val window = WeekWindow.windowFrom(startDate)
     val lead = WeekWindow.daysBetween(today, startDate)
 
@@ -200,7 +204,20 @@ fun PlanCard(plan: Plan, isFirstPlan: Boolean, onApprove: (String) -> Unit, onRe
                     Modifier.fillMaxWidth().tourTarget(TourTarget.LETS_GO), size = 12f, verticalPadding = 12.dp,
                     leading = { Lucide(R.drawable.lu_arrow_right, 14.dp, t.btnPrimaryText) },
                 ) { onDialog(if (isStale) PlanDialog.Stale(plan, planAge, windowLine, { onDialog(null); onRequestChange("it was built $planAge days ago and is out of date — please rebuild Week ${plan.weekNumber} from scratch for ${window.dayCount} days starting ${window.start}, based on where I am now.") }, { onDialog(null); doApprove() }) else PlanDialog.Commit(windowLine) { onDialog(null); doApprove() }) }
-                PillButton("Tweak", Modifier.fillMaxWidth().tourTarget(TourTarget.TWEAK), filled = false, size = 12f, verticalPadding = 12.dp, borderColor = t.accentPrimary) { onRequestChange("I want to change something in this plan") }
+                // Tweak sends what the user typed — never a canned line. It used to fire
+                // "I want to change something in this plan" on its own; the mentor asked
+                // "what?", and the person had to go and find the chat box.
+                var tweakOpen by remember(plan) { mutableStateOf(false) }
+                var tweakText by remember(plan) { mutableStateOf("") }
+                PillButton(if (tweakOpen) "Close" else "Tweak", Modifier.fillMaxWidth().tourTarget(TourTarget.TWEAK), filled = tweakOpen, size = 12f, verticalPadding = 12.dp, borderColor = t.accentPrimary) { tweakOpen = !tweakOpen }
+                if (tweakOpen) {
+                    Text("What should change? One line is enough.", style = satoshi(12.5f, 600), color = t.textSecondary)
+                    SwissField(tweakText, { tweakText = it }, "e.g. make Wednesday lighter", R.drawable.lu_message_circle)
+                    PillButton("Send to mentor", Modifier.fillMaxWidth(), enabled = tweakText.isNotBlank(), size = 12f, verticalPadding = 12.dp) {
+                        val text = tweakText.trim()
+                        if (text.isNotEmpty()) { onRequestChange(text); tweakText = ""; tweakOpen = false }
+                    }
+                }
             }
         }
         AnimatedVisibility(approveAnimation, enter = fadeIn(), exit = fadeOut()) {

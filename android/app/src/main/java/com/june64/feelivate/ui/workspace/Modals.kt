@@ -435,7 +435,10 @@ fun BoxScope.SetupQuestionsModal(questions: List<SetupQuestion>?, onSubmit: (Str
     if (questions == null) { ModalOverlay(false, null) {}; return }
     var answers by remember(questions) { mutableStateOf(questions.map { "" }) }
     var step by remember(questions) { mutableStateOf("answers") }
-    var startDate by remember(questions) { mutableStateOf(WeekWindow.rollWeekendStart(WeekWindow.today())) }
+    // Default is today, even on a weekend: a first plan started on Thu–Sun is a
+    // short Week 0 by design, and pre-rolling to Monday sent people a plan dated
+    // for a day they never picked.
+    var startDate by remember(questions) { mutableStateOf(WeekWindow.today()) }
     val essential = minOf(3, questions.size)
     val canContinue = (0 until essential).all { answers[it].isNotBlank() }
 
