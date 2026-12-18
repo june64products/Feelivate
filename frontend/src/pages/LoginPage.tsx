@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Mail, Lock, User as UserIcon, ArrowRight, Loader2, X } from 'lucide-react';
 import { login, signup, getGoogleLoginUrl, getConsentCatalogue, type ConsentItem } from '../api';
@@ -26,7 +26,7 @@ const GoogleIcon = () => (
 const platformFeatures = [
   {
     title: 'AI Accountability Partner',
-    desc: 'Not another chatbot. A relentless mentor that learns your patterns, calls out your excuses, and coaches you toward the person you said you wanted to become.',
+    desc: 'Not another chatbot. A relentless accountability partner that learns your patterns, calls out your excuses, and holds you to the person you said you wanted to become.',
   },
   {
     title: '7-Day Action Sprints',
@@ -87,6 +87,7 @@ const labelStyle: React.CSSProperties = {
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const { search } = useLocation();
   const { isMobile, width } = useWindowSize();
   // Tablets (768–960): too narrow for the side-by-side split, so the brand
   // panel stacks under the form instead of being hidden. Phones keep the
@@ -95,6 +96,8 @@ export default function LoginPage() {
   // "Start free" links here with ?mode=signup, so a new visitor meets the sign-up
   // form first; the sign-in form is for people who already have an account.
   const [isLogin, setIsLogin] = useState(() => !(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'signup'));
+  // "Start free" in the nav changes only the query while this page is open, so follow it.
+  useEffect(() => { setIsLogin(new URLSearchParams(search).get('mode') !== 'signup'); }, [search]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showGooglePopup, setShowGooglePopup] = useState(false);
@@ -799,7 +802,7 @@ export default function LoginPage() {
                 },
                 {
                   label: 'How it works',
-                  body: "You talk to your mentor like a friend. It extracts the real goal, breaks it into exact daily micro-actions, and locks the week so you can't soften it. Then it shows up: a personalized task email every morning at your time, streaks to protect, voice check-ins on hard days, and an honest report card every week. It remembers your patterns and quietly raises the difficulty as you grow.",
+                  body: "You talk to your accountability partner like a friend. It extracts the real goal, breaks it into exact daily micro-actions, and locks the week so you can't soften it. Then it shows up: a personalized task email every morning at your time, streaks to protect, voice check-ins on hard days, and an honest report card every week. It remembers your patterns and quietly raises the difficulty as you grow.",
                 },
                 {
                   label: 'What we believe',

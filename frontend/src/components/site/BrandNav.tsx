@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X } from 'lucide-react';
 import PillNav from '../PillNav';
 import { useWindowSize } from '../../hooks/useWindowSize';
+import { track } from '../../lib/track';
 
 const clash = "'Clash Display', 'Inter', system-ui, sans-serif";
 const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
@@ -141,6 +142,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
             <Link
               to={SIGNUP_PATH}
               style={ctaStyle}
+              onClick={() => track('start_free', { where: 'nav' })}
               onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
               onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
             >
@@ -149,7 +151,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
           </>
         ) : (
           <>
-            {!onAuthPage && <Link to={SIGNUP_PATH} style={{ ...ctaStyle, padding: '8px 14px', fontSize: '12px' }}>Start Free</Link>}
+            {!onAuthPage && <Link to={SIGNUP_PATH} onClick={() => track('start_free', { where: 'nav' })} style={{ ...ctaStyle, padding: '8px 14px', fontSize: '12px' }}>Start Free</Link>}
             <button
               onClick={() => setOpen((v) => !v)}
               aria-label="Toggle menu"
@@ -208,7 +210,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
           <Link to={SIGNIN_PATH} onClick={() => setOpen(false)} style={{ padding: '13px 0', fontSize: '15px', fontWeight: 600, fontFamily: satoshi, textDecoration: 'none', color: 'var(--text-secondary)' }}>
             Sign in
           </Link>
-          <Link to={SIGNUP_PATH} onClick={() => setOpen(false)} style={{ ...ctaStyle, marginTop: '10px', textAlign: 'center', padding: '13px 18px' }}>
+          <Link to={SIGNUP_PATH} onClick={() => { setOpen(false); track('start_free', { where: 'menu' }); }} style={{ ...ctaStyle, marginTop: '10px', textAlign: 'center', padding: '13px 18px' }}>
             Start Free
           </Link>
         </div>
@@ -228,7 +230,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
         }}
       >
         <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontFamily: satoshi, fontWeight: 600 }}>Free · no card</span>
-        <Link to={SIGNUP_PATH} style={{ ...ctaStyle, padding: '12px 22px', fontSize: '13px' }}>Build my first week</Link>
+        <Link to={SIGNUP_PATH} onClick={() => track('start_free', { where: 'bar' })} style={{ ...ctaStyle, padding: '12px 22px', fontSize: '13px' }}>Build my first week</Link>
       </div>
     )}
     </>

@@ -8,6 +8,7 @@ import Testimonials from '../components/site/Testimonials';
 import Clip from '../components/site/Clip';
 import { AmbientGlow, LiveKicker, Pressable, Rise, Words } from '../components/site/HeroMotion';
 import { useWindowSize } from '../hooks/useWindowSize';
+import { track } from '../lib/track';
 
 // Hero choreography, seconds from mount.
 const HERO_T = { kicker: 0.05, headline: 0.15, body: 0.62, ctas: 0.74, note: 0.86, clip: 0.4 };
@@ -62,9 +63,9 @@ function Kicker({ children, color = 'var(--text-muted)' }: { children: React.Rea
   );
 }
 
-function PrimaryCta({ children = 'Build my first week free', to = SIGNUP_PATH }: { children?: React.ReactNode; to?: string }) {
+function PrimaryCta({ children = 'Build my first week free', to = SIGNUP_PATH, where }: { children?: React.ReactNode; to?: string; where: string }) {
   return (
-    <Link to={to} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-text)', padding: '15px 26px', borderRadius: '4px', fontSize: '14px', fontWeight: 700, fontFamily: satoshi, letterSpacing: '0.02em', textTransform: 'uppercase', textDecoration: 'none', minHeight: '44px' }}>
+    <Link to={to} onClick={() => track('start_free', { where })} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-text)', padding: '15px 26px', borderRadius: '4px', fontSize: '14px', fontWeight: 700, fontFamily: satoshi, letterSpacing: '0.02em', textTransform: 'uppercase', textDecoration: 'none', minHeight: '44px' }}>
       {children} <ArrowRight size={15} />
     </Link>
   );
@@ -144,7 +145,7 @@ export default function HomePage() {
             </Rise>
             <Rise delay={HERO_T.ctas}>
               <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <Pressable><PrimaryCta /></Pressable>
+                <Pressable><PrimaryCta where="hero" /></Pressable>
                 <Pressable>
                   <a href="#how-it-works" onClick={scrollToHow} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'transparent', color: 'var(--text-primary)', border: '1px solid var(--border-medium)', padding: '15px 26px', borderRadius: '4px', fontSize: '14px', fontWeight: 700, fontFamily: satoshi, letterSpacing: '0.02em', textTransform: 'uppercase', textDecoration: 'none', minHeight: '44px' }}>
                     See how it works
@@ -260,7 +261,7 @@ export default function HomePage() {
               <span style={{ fontSize: '14px', color: 'var(--text-secondary)', fontFamily: satoshi, fontWeight: 500 }}>everything unlocked</span>
             </div>
             <p style={{ ...body, fontSize: '13.5px', marginBottom: '22px' }}>Plan, lock, daily email, streaks, voice notes, the Sunday report, calendar sync.</p>
-            <PrimaryCta />
+            <PrimaryCta where="price" />
           </div>
         </div>
       </section>
@@ -297,7 +298,7 @@ export default function HomePage() {
         <div style={{ maxWidth: '620px', margin: '0 auto' }}>
           <h2 style={{ ...h2(isMobile, 48), marginBottom: '16px' }}>Your first week is one chat away.</h2>
           <p style={{ ...body, marginBottom: '28px' }}>Free in early access. Say the goal; your partner builds the plan.</p>
-          <PrimaryCta />
+          <PrimaryCta where="final" />
         </div>
       </section>
 

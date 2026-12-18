@@ -2,6 +2,7 @@
  * The handful of moments that tell us whether a visitor became a user.
  * Names are what the Vercel Analytics dashboard shows; keep them stable.
  *
+ *   start_free     — a "Start free" button was clicked (where: nav | bar | hero | price | final | page)
  *   signup         — account created (method: email | google)
  *   login          — returning sign-in (method)
  *   plan_built     — the mentor produced a week plan
@@ -13,7 +14,7 @@ import { track as vercelTrack } from '@vercel/analytics';
 
 type Props = Record<string, string | number | boolean>;
 
-export function track(event: 'signup' | 'login' | 'plan_built' | 'plan_committed', props: Props = {}) {
+export function track(event: 'start_free' | 'signup' | 'login' | 'plan_built' | 'plan_committed', props: Props = {}) {
     try {
         vercelTrack(event, props);
     } catch {

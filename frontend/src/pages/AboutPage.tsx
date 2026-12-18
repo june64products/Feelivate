@@ -6,7 +6,7 @@ import { useWindowSize } from '../hooks/useWindowSize';
 const PRINCIPLES = [
   { title: 'Execution over inspiration', desc: 'Motivation is a feeling. It fades by Wednesday. We optimize for the thing that actually changes lives: doing the work, today.' },
   { title: 'Systems over willpower', desc: "You don't rise to your goals — you fall to your systems. So we build the system, and take willpower out of the equation." },
-  { title: 'Honesty over comfort', desc: 'A mentor that only makes you feel good is useless. Feelivate shows you the real gap between what you said and what you did.' },
+  { title: 'Honesty over comfort', desc: 'An accountability partner that only makes you feel good is useless. Feelivate shows you the real gap between what you said and what you did.' },
   { title: 'Small over grand', desc: 'Grand plans collapse. Small, non-negotiable daily actions compound into a different person. We obsess over the next right step.' },
 ];
 
@@ -30,7 +30,7 @@ const STORY = [
     label: 'What makes us different',
     body: [
       "A to-do app stores your tasks. A habit tracker counts your checkmarks. A coach costs a fortune and isn't there at 7am. Feelivate does what none of them do: it builds the plan for you, locks it so you can't quietly make it easier, drives you through each day, and reflects the honest truth back every week.",
-      'It is not a passive tool you have to remember to use. It is an active mentor that shows up whether you feel like it or not.',
+      'It is not a passive tool you have to remember to use. It is an accountability partner that shows up whether you feel like it or not.',
     ],
   },
   {
@@ -142,7 +142,7 @@ export default function AboutPage() {
             Built by JUNE64
           </h2>
           <p style={{ fontSize: isMobile ? '15px' : '16.5px', color: 'var(--text-secondary)', lineHeight: 1.75, fontFamily: satoshi, fontWeight: 500 }}>
-            Feelivate is built by JUNE64 — a small team obsessed with behavior change, thoughtful AI, and clean, honest product design. We're building the mentor we always wished we had: one that doesn't flatter you, doesn't forget about you, and doesn't let you quit on yourself.
+            Feelivate is built by JUNE64 — a small team obsessed with behavior change, thoughtful AI, and clean, honest product design. We're building the accountability partner we always wished we had: one that doesn't flatter you, doesn't forget about you, and doesn't let you quit on yourself.
           </p>
         </div>
       </section>
