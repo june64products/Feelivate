@@ -70,7 +70,7 @@ export function ChatFrame() {
                     <div style={{ ...kicker, marginBottom: '4px' }}>Week 1</div>
                     <div style={{
                         fontSize: '14px', fontWeight: 700, fontFamily: clash,
-                        letterSpacing: '-0.02em', color: 'var(--text-primary)',
+                        letterSpacing: '-0.01em', color: 'var(--text-primary)',
                     }}>
                         Build the running habit
                     </div>
@@ -143,10 +143,10 @@ export function EmailFrame() {
                 border: '1px solid var(--border-subtle)', borderRadius: '8px',
                 padding: '12px', background: 'var(--bg-primary)', marginBottom: '10px',
             }}>
-                <div style={{ ...kicker, color: 'var(--accent-warm)', marginBottom: '5px' }}>Today</div>
+                <div style={{ ...kicker, color: 'var(--accent-warm-text)', marginBottom: '5px' }}>Today</div>
                 <div style={{
                     fontSize: '13.5px', fontWeight: 700, fontFamily: clash,
-                    letterSpacing: '-0.02em', color: 'var(--text-primary)', marginBottom: '5px',
+                    letterSpacing: '-0.01em', color: 'var(--text-primary)', marginBottom: '5px',
                 }}>
                     Intervals: 1 min jog, 2 min walk × 6
                 </div>
@@ -161,7 +161,7 @@ export function EmailFrame() {
             <div style={{ ...kicker, marginBottom: '6px' }}>How to do it well</div>
             {['Start slower than feels right', "Stop while you still have something left"].map(t => (
                 <div key={t} style={{ display: 'flex', gap: '7px', marginBottom: '5px' }}>
-                    <span style={{ color: 'var(--accent-warm)', fontSize: '11px', lineHeight: 1.5 }}>•</span>
+                    <span style={{ color: 'var(--accent-warm-text)', fontSize: '11px', lineHeight: 1.5 }}>•</span>
                     <span style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5, fontFamily: satoshi }}>{t}</span>
                 </div>
             ))}
@@ -177,7 +177,7 @@ export function ReportFrame() {
                 <div style={kicker}>Week 1 · Report</div>
                 <span style={{
                     display: 'inline-flex', alignItems: 'center', gap: '4px',
-                    fontSize: '10px', fontWeight: 700, color: 'var(--accent-warm)', fontFamily: satoshi,
+                    fontSize: '10px', fontWeight: 700, color: 'var(--accent-warm-text)', fontFamily: satoshi,
                 }}>
                     <Flame size={11} /> 5-day streak
                 </span>
@@ -195,7 +195,7 @@ export function ReportFrame() {
                     }}>
                         <div style={{
                             fontSize: '17px', fontWeight: 700, color: c,
-                            fontFamily: clash, letterSpacing: '-0.03em', lineHeight: 1,
+                            fontFamily: clash, letterSpacing: '-0.01em', lineHeight: 1,
                         }}>{v}</div>
                         <div style={{ ...kicker, marginTop: '3px', fontSize: '8px' }}>{l}</div>
                     </div>
@@ -220,7 +220,7 @@ export function ReportFrame() {
                 background: 'var(--glass-surface)', border: '1px solid var(--border-subtle)',
                 display: 'flex', gap: '8px',
             }}>
-                <TrendingUp size={13} style={{ color: 'var(--accent-warm)', flexShrink: 0, marginTop: '1px' }} />
+                <TrendingUp size={13} style={{ color: 'var(--accent-warm-text)', flexShrink: 0, marginTop: '1px' }} />
                 <p style={{
                     fontSize: '10.5px', color: 'var(--text-secondary)', lineHeight: 1.55,
                     fontFamily: satoshi, fontWeight: 500, margin: 0,

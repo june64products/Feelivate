@@ -6,6 +6,7 @@ import { login, signup, getGoogleLoginUrl, getConsentCatalogue, type ConsentItem
 import { startOnboarding, markDemoAccount } from '../lib/onboarding';
 import { track } from '../lib/track';
 import BrandNav from '../components/site/BrandNav';
+import SiteFooter from '../components/site/SiteFooter';
 import { ConsentCheckbox } from '../components/legal/ConsentControls';
 import { allRequiredGranted } from '../lib/consent';
 import { useWindowSize } from '../hooks/useWindowSize';
@@ -91,7 +92,9 @@ export default function LoginPage() {
   // panel stacks under the form instead of being hidden. Phones keep the
   // form-only layout.
   const stackPanel = !isMobile && width < 960;
-  const [isLogin, setIsLogin] = useState(true);
+  // "Start free" links here with ?mode=signup, so a new visitor meets the sign-up
+  // form first; the sign-in form is for people who already have an account.
+  const [isLogin, setIsLogin] = useState(() => !(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'signup'));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showGooglePopup, setShowGooglePopup] = useState(false);
@@ -234,12 +237,12 @@ export default function LoginPage() {
                   transition={{ duration: 0.22, ease: 'easeOut' }}
                   style={{
                     fontSize: '36px', fontWeight: 700,
-                    letterSpacing: '-0.05em', color: 'var(--text-primary)',
+                    letterSpacing: '-0.01em', color: 'var(--text-primary)',
                     marginBottom: '12px', lineHeight: 0.95,
                     fontFamily: clashDisplay,
                   }}
                 >
-                  {isLogin ? 'Sign in' : 'Create account'}
+                  {isLogin ? 'Welcome back' : 'Create your free account'}
                 </motion.h1>
               </AnimatePresence>
               <AnimatePresence mode="wait">
@@ -255,8 +258,8 @@ export default function LoginPage() {
                   }}
                 >
                   {isLogin
-                    ? 'Your AI mentor is waiting. Pick up where you left off.'
-                    : 'Start your journey. Your first weekly plan is one conversation away.'}
+                    ? 'Your accountability partner is waiting. Pick up where you left off.'
+                    : 'Free in early access, no credit card. Your first weekly plan is one chat away.'}
                 </motion.p>
               </AnimatePresence>
             </div>
@@ -494,7 +497,7 @@ export default function LoginPage() {
                 onMouseEnter={e => e.currentTarget.style.opacity = '0.6'}
                 onMouseLeave={e => e.currentTarget.style.opacity = '1'}
               >
-                {isLogin ? 'Create account' : 'Log in here'}
+                {isLogin ? 'Create a free account' : 'Sign in'}
               </button>
             </p>
           </div>
@@ -525,7 +528,7 @@ export default function LoginPage() {
             >
               <h2 style={{
                 fontSize: 'clamp(26px, 3.2vw, 44px)', fontWeight: 700,
-                lineHeight: 1.05, letterSpacing: '-0.05em',
+                lineHeight: 1.05, letterSpacing: '-0.01em',
                 color: 'var(--text-primary)', margin: 0,
                 fontFamily: clashDisplay,
               }}>
@@ -589,156 +592,8 @@ export default function LoginPage() {
         </div>
       </div>
 
-      {/* ══════════════════════════════════════════════════════════════════════
-          FOOTER — Deep dark theme (stays dark in both modes)
-          ══════════════════════════════════════════════════════════════════════ */}
-      <footer style={{
-        background: '#1e1e1e',
-        padding: isMobile ? '32px 24px 24px' : '48px 48px 32px',
-        borderTop: '1px solid rgba(255,255,255,0.05)',
-        flexShrink: 0,
-      }}>
-        <div className="footer-grid-mobile" style={{
-          display: 'grid',
-          gridTemplateColumns: isMobile ? '1fr' : 'repeat(4, 1fr)',
-          gap: '32px',
-          maxWidth: '1200px',
-          margin: '0 auto',
-          marginBottom: '40px',
-        }}>
-          {/* Brand Column */}
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
-              <div style={{
-                width: '32px', height: '32px',
-                background: '#f2f2f2',
-                borderRadius: '6px',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                overflow: 'hidden',
-              }}>
-                <img src="/logo_2_backup.png" alt="Feelivate" style={{ width: '22px', height: '22px', objectFit: 'contain' }} />
-              </div>
-              <span style={{
-                fontWeight: 700, fontSize: '16px',
-                color: 'rgba(246,246,246,0.9)',
-                fontFamily: clashDisplay, letterSpacing: '-0.03em',
-              }}>
-                Feelivate
-              </span>
-            </div>
-            <p style={{
-              fontSize: '13px', color: 'rgba(246,246,246,0.5)',
-              lineHeight: 1.65, fontFamily: satoshi, fontWeight: 500,
-              marginBottom: '16px',
-            }}>
-              AI-powered accountability transformation.
-              Hyper-specific weekly plans that build who you become.
-            </p>
-            <p style={{
-              fontSize: '11px', color: 'rgba(246,246,246,0.35)',
-              fontFamily: satoshi, fontWeight: 500,
-              letterSpacing: '0.05em',
-            }}>
-              By <span style={{ fontWeight: 700, color: 'rgba(246,246,246,0.6)', letterSpacing: '0.08em' }}>JUNE64</span>
-            </p>
-          </div>
-
-          {/* Navigation */}
-          <div>
-            <h4 style={{
-              fontSize: '11px', fontWeight: 700,
-              color: 'rgba(246,246,246,0.4)',
-              letterSpacing: '0.12em', textTransform: 'uppercase',
-              marginBottom: '16px', fontFamily: satoshi,
-            }}>Navigation</h4>
-            {([
-              { label: 'Features', onClick: () => setShowFeatures(true) },
-              { label: 'About', onClick: () => setShowAbout(true) },
-            ] as { label: string; onClick?: () => void }[]).map(item => (
-              <p key={item.label}
-                onClick={item.onClick}
-                style={{
-                  fontSize: '13px', color: 'rgba(246,246,246,0.6)',
-                  marginBottom: '10px', cursor: item.onClick ? 'pointer' : 'default',
-                  transition: 'color 150ms ease', fontFamily: satoshi,
-                  fontWeight: 500,
-                }}
-                onMouseEnter={(e) => { (e.target as HTMLElement).style.color = 'rgba(246,246,246,0.9)'; }}
-                onMouseLeave={(e) => { (e.target as HTMLElement).style.color = 'rgba(246,246,246,0.6)'; }}
-              >{item.label}</p>
-            ))}
-          </div>
-
-          {/* Company */}
-          <div>
-            <h4 style={{
-              fontSize: '11px', fontWeight: 700,
-              color: 'rgba(246,246,246,0.4)',
-              letterSpacing: '0.12em', textTransform: 'uppercase',
-              marginBottom: '16px', fontFamily: satoshi,
-            }}>Company</h4>
-            {['Blog', 'Privacy Policy', 'Terms of Service'].map(item => (
-              <p key={item} style={{
-                fontSize: '13px', color: 'rgba(246,246,246,0.6)',
-                marginBottom: '10px', cursor: 'pointer',
-                transition: 'color 150ms ease', fontFamily: satoshi,
-                fontWeight: 500,
-              }}
-                onMouseEnter={(e) => { (e.target as HTMLElement).style.color = 'rgba(246,246,246,0.9)'; }}
-                onMouseLeave={(e) => { (e.target as HTMLElement).style.color = 'rgba(246,246,246,0.6)'; }}
-              >{item}</p>
-            ))}
-          </div>
-
-          {/* Contact */}
-          <div>
-            <h4 style={{
-              fontSize: '11px', fontWeight: 700,
-              color: 'rgba(246,246,246,0.4)',
-              letterSpacing: '0.12em', textTransform: 'uppercase',
-              marginBottom: '16px', fontFamily: satoshi,
-            }}>Contact</h4>
-            <a href="mailto:info@june64.com" style={{ display: 'block', fontSize: '13px', color: 'rgba(246,246,246,0.6)', marginBottom: '10px', fontFamily: satoshi, fontWeight: 500, textDecoration: 'none', cursor: 'pointer', transition: 'color 150ms ease' }}
-              onMouseEnter={(e) => { (e.currentTarget as HTMLElement).style.color = 'rgba(246,246,246,0.9)'; }}
-              onMouseLeave={(e) => { (e.currentTarget as HTMLElement).style.color = 'rgba(246,246,246,0.6)'; }}
-            >
-              info@june64.com
-            </a>
-            <p style={{ fontSize: '13px', color: 'rgba(246,246,246,0.6)', marginBottom: '10px', fontFamily: satoshi, fontWeight: 500 }}>
-              @feelivate
-            </p>
-            <p style={{ fontSize: '13px', color: 'rgba(246,246,246,0.6)', marginBottom: '10px', fontFamily: satoshi, fontWeight: 500 }}>
-              London, UK
-            </p>
-          </div>
-        </div>
-
-        {/* Bottom bar */}
-        <div style={{
-          borderTop: '1px solid rgba(255,255,255,0.05)',
-          paddingTop: '20px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          maxWidth: '1200px',
-          margin: '0 auto',
-          flexWrap: 'wrap',
-          gap: '8px',
-        }}>
-          <p style={{
-            fontSize: '12px', color: 'rgba(246,246,246,0.35)',
-            fontFamily: satoshi, fontWeight: 500,
-          }}>
-            © 2026 Feelivate. All rights reserved.
-          </p>
-          <p style={{
-            fontSize: '12px', color: 'rgba(246,246,246,0.35)',
-            fontFamily: satoshi, fontWeight: 500,
-          }}>
-            A product of <span style={{ fontWeight: 700, color: 'rgba(246,246,246,0.55)' }}>JUNE64</span>
-          </p>
-        </div>
-      </footer>
+      {/* The same footer as every other page. */}
+      <SiteFooter />
 
       {/* ══════════════════════════════════════════════════════════════════════
           CONTACT MODAL — Reach the team
@@ -788,7 +643,7 @@ export default function LoginPage() {
               </span>
               <h2 style={{
                 fontSize: isMobile ? '26px' : '32px', fontWeight: 700,
-                letterSpacing: '-0.05em', lineHeight: 1.05,
+                letterSpacing: '-0.01em', lineHeight: 1.05,
                 color: 'var(--text-primary)', margin: '12px 0 12px',
                 fontFamily: clashDisplay,
               }}>
@@ -917,7 +772,7 @@ export default function LoginPage() {
               </span>
               <h2 style={{
                 fontSize: isMobile ? '27px' : '38px', fontWeight: 700,
-                letterSpacing: '-0.05em', lineHeight: 1.04,
+                letterSpacing: '-0.01em', lineHeight: 1.04,
                 color: 'var(--text-primary)', margin: '14px 0 20px',
                 fontFamily: clashDisplay,
               }}>
@@ -1063,7 +918,7 @@ export default function LoginPage() {
                 </span>
                 <h2 style={{
                   fontSize: isMobile ? '26px' : '34px', fontWeight: 700,
-                  letterSpacing: '-0.05em', lineHeight: 1.05,
+                  letterSpacing: '-0.01em', lineHeight: 1.05,
                   color: 'var(--text-primary)', margin: '12px 0 12px',
                   fontFamily: clashDisplay,
                 }}>
@@ -1109,7 +964,7 @@ export default function LoginPage() {
                     </span>
                     <h3 style={{
                       fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)',
-                      margin: '10px 0 8px', letterSpacing: '-0.02em', fontFamily: clashDisplay,
+                      margin: '10px 0 8px', letterSpacing: '-0.01em', fontFamily: clashDisplay,
                     }}>
                       {f.title}
                     </h3>
@@ -1194,7 +1049,7 @@ export default function LoginPage() {
 
               <h3 style={{
                 fontSize: '22px', fontWeight: 700, color: 'var(--text-primary)',
-                marginBottom: '10px', letterSpacing: '-0.04em',
+                marginBottom: '10px', letterSpacing: '-0.01em',
                 fontFamily: clashDisplay,
               }}>
                 Coming Soon

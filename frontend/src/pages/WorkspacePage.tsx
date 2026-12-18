@@ -917,7 +917,6 @@ export default function WorkspacePage() {
                         onOpenArchive={() => { setJourneyInitialTab('archive'); setView('journey'); }}
                         onOpenAlerts={handleOpenEmailModal}
                         onOpenCalendar={() => setShowCalendarMaintenance(true)}
-                        onOpenPlanInfo={() => setShowPlanInfo(true)}
                         onStopSession={() => setShowCompleteModal(true)}
                         onLogout={handleLogout}
                     />

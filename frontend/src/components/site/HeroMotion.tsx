@@ -249,7 +249,7 @@ export function HeroPreviewCard({ isMobile }: { isMobile: boolean }) {
         >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                 <span style={{ fontSize: '10.5px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--text-muted)', fontFamily: satoshi }}>Week 1 · Wednesday</span>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--accent-warm)', fontFamily: satoshi }}>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', fontSize: '11px', fontWeight: 700, color: 'var(--accent-warm-text)', fontFamily: satoshi }}>
                     <motion.span
                         key={streak}
                         initial={reduced ? false : { scale: 1 }}
@@ -285,8 +285,8 @@ export function HeroPreviewCard({ isMobile }: { isMobile: boolean }) {
                 transition={{ duration: 0.7, delay: CARD_DELAY + 0.35, ease: EASE_OUT }}
                 style={{ border: '1px solid var(--border-subtle)', borderRadius: '7px', padding: '16px', marginBottom: '14px', background: 'var(--bg-primary)', position: 'relative', overflow: 'hidden' }}
             >
-                <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--accent-warm)', fontFamily: satoshi }}>Today's task</span>
-                <h3 style={{ fontSize: '17px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', margin: '8px 0 6px', color: 'var(--text-primary)' }}>30-minute morning run</h3>
+                <span style={{ fontSize: '10px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--accent-warm-text)', fontFamily: satoshi }}>Today's task</span>
+                <h3 style={{ fontSize: '17px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', margin: '8px 0 6px', color: 'var(--text-primary)' }}>30-minute morning run</h3>
                 <p style={{ fontSize: '12.5px', color: 'var(--text-secondary)', lineHeight: 1.55, fontFamily: satoshi, fontWeight: 500, margin: 0 }}>Easy pace — the goal is to show up, not to race. Lay your shoes out tonight.</p>
                 <AnimatePresence>
                     {wedDone && (

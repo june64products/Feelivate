@@ -28,7 +28,7 @@ export function PageHero({ kicker, title, subtitle, isMobile }: { kicker: string
         {/* vertical hairline accent — editorial lead-in */}
         <div style={{ width: '1px', height: isMobile ? '36px' : '56px', background: 'var(--border-medium)', marginBottom: isMobile ? '20px' : '28px' }} />
         <Kicker>{kicker}</Kicker>
-        <h1 style={{ fontSize: isMobile ? '40px' : '68px', fontWeight: 700, letterSpacing: '-0.05em', lineHeight: 0.98, margin: '18px 0 18px', fontFamily: clash, maxWidth: '880px' }}>
+        <h1 style={{ fontSize: isMobile ? '40px' : '68px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 0.98, margin: '18px 0 18px', fontFamily: clash, maxWidth: '880px' }}>
           {title}
         </h1>
         {subtitle && (

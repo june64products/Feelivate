@@ -1,29 +1,32 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import HomePage from './pages/HomePage';
-import FeaturesPage from './pages/FeaturesPage';
-import PricingPage from './pages/PricingPage';
-import AboutPage from './pages/AboutPage';
-import ContactPage from './pages/ContactPage';
-import BlogPage from './pages/BlogPage';
-import PrivacyPage from './pages/PrivacyPage';
-import TermsPage from './pages/TermsPage';
-import NotFoundPage from './pages/NotFoundPage';
-import LandingPage from './pages/LandingPage';
-
-// Lazy so three.js only loads on /story, keeping the other pages light.
-const StoryLandingPage = lazy(() => import('./pages/StoryLandingPage'));
-import WorkspacePage from './pages/WorkspacePage';
-import LoginPage from './pages/LoginPage';
-import AuthCallbackPage from './pages/AuthCallbackPage';
-import GoogleCallbackPage from './pages/GoogleCallbackPage';
-import FeedbackAdminPage from './pages/FeedbackAdminPage';
-import BlogAdminPage from './pages/BlogAdminPage';
 import { BLOG_ADMIN_PATH } from './components/blog/adminPath';
 import { FeedbackProvider } from './components/feedback/FeedbackContext';
 import FeedbackLayer from './components/feedback/FeedbackLayer';
 import { FEEDBACK_INBOX_PATH } from './components/feedback/inboxPath';
 import { useTheme } from './hooks/useTheme';
+
+// Only the home page ships in the first bundle: a visitor from an ad gets the
+// marketing page and nothing of the workspace, the editor or the sign-in form
+// until they ask for it. Each route below is its own chunk.
+const FeaturesPage = lazy(() => import('./pages/FeaturesPage'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
+const AboutPage = lazy(() => import('./pages/AboutPage'));
+const ContactPage = lazy(() => import('./pages/ContactPage'));
+const BlogPage = lazy(() => import('./pages/BlogPage'));
+const PrivacyPage = lazy(() => import('./pages/PrivacyPage'));
+const TermsPage = lazy(() => import('./pages/TermsPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const WorkspacePage = lazy(() => import('./pages/WorkspacePage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const AuthCallbackPage = lazy(() => import('./pages/AuthCallbackPage'));
+const GoogleCallbackPage = lazy(() => import('./pages/GoogleCallbackPage'));
+const FeedbackAdminPage = lazy(() => import('./pages/FeedbackAdminPage'));
+const BlogAdminPage = lazy(() => import('./pages/BlogAdminPage'));
+
+const blank = <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />;
 
 function App() {
   // Initialize theme system — auto-detects system preference
@@ -31,8 +34,9 @@ function App() {
 
   return (
     <Router>
-      {/* Feedback lives above every route: the side tab everywhere, the one-time prompt in the app. */}
+      {/* Feedback lives above every route; the layer itself only renders inside /app. */}
       <FeedbackProvider>
+      <Suspense fallback={blank}>
       <Routes>
         {/* Marketing home. Logged-in users are redirected to /app inside HomePage. */}
         <Route path="/" element={<HomePage />} />
@@ -43,8 +47,9 @@ function App() {
         <Route path="/blog" element={<BlogPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
-        {/* Storytelling landing experience. */}
-        <Route path="/story" element={<Suspense fallback={<div style={{ minHeight: '100vh', background: 'var(--bg-primary)' }} />}><StoryLandingPage /></Suspense>} />
+        {/* The storytelling page is parked: it still had empty "Screenshot here"
+            boxes. Anyone holding the link lands on the home page. */}
+        <Route path="/story" element={<Navigate to="/" replace />} />
         <Route path="/landing" element={<LandingPage />} />
         <Route path="/app" element={<WorkspacePage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -56,6 +61,7 @@ function App() {
         <Route path={BLOG_ADMIN_PATH} element={<BlogAdminPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+      </Suspense>
       <FeedbackLayer />
       </FeedbackProvider>
     </Router>

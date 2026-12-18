@@ -1,5 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
-@import url('https://api.fontshare.com/v2/css?f[]=clash-display@200,300,400,500,600,700&f[]=satoshi@300,400,500,600,700,900&display=swap');
+/* Fonts are linked from index.html (preconnect + stylesheet) so the browser
+   starts fetching them with the HTML instead of after this file is parsed. */
+
+/* Headings: the display face is tight by design, but the word gaps were
+   closing up ("Goalswereneveryourproblem"). A little air between words. */
+h1, h2, h3 { word-spacing: 0.08em; }
 
 /* ============================================ */
 /* DESIGN TOKENS — Swiss Luxury-Brutalist       */
@@ -26,16 +30,21 @@
   --sheet-bg: #ffffff;
 
   /* Text — high-contrast monochromatic */
+  /* Contrast on #f2f2f2: secondary 5.7:1, muted 4.8:1 (both pass AA; the old
+     greys scored 3.4 and 1.8). */
   --text-primary: #111111;
-  --text-secondary: #838282;
-  --text-muted: #b6b5b5;
-  --text-placeholder: #b6b5b5;
+  --text-secondary: #5f5f5f;
+  --text-muted: #6b6b6b;
+  --text-placeholder: #8a8a8a;
   --text-inverse: #f2f2f2;
 
   /* Accents — editorial minimal */
   --accent-primary: #111111;
-  --accent-secondary: #838282;
+  --accent-secondary: #5f5f5f;
   --accent-warm: #d97757;
+  /* Orange as text needs a darker shade to be readable (4.7:1); buttons and
+     fills keep the brand orange. */
+  --accent-warm-text: #b04f2c;
   --accent-green: #111111;
   --accent-glow: rgba(17, 17, 17, 0.04);
 
@@ -151,6 +160,7 @@
   --accent-primary: #f2f2f2;
   --accent-secondary: #9a9a9a;
   --accent-warm: #e89070;
+  --accent-warm-text: #e89070;
   --accent-green: #f2f2f2;
   --accent-glow: rgba(255, 255, 255, 0.04);
 

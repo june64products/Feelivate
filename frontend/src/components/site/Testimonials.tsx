@@ -3,9 +3,8 @@ import { useWindowSize } from '../../hooks/useWindowSize';
 
 const clash = "'Clash Display', 'Inter', system-ui, sans-serif";
 const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
-// Flags are emoji: colour glyphs on macOS, iOS, Android and Linux, and a
-// two-letter country code on Windows (Segoe UI Emoji ships no flag glyphs).
-const emoji = "'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', 'Twemoji Mozilla', sans-serif";
+// No flag emoji: Windows has no flag glyphs and showed "IN" / "OM" instead.
+// The country name alone says the same thing everywhere.
 
 /**
  * Testimonial wall shown just above the footer.
@@ -110,14 +109,6 @@ function initials(name: string) {
 }
 
 /** A two-letter country code → its flag, via regional-indicator code points. */
-function flag(code: string) {
-    return code
-        .toUpperCase()
-        .replace(/[^A-Z]/g, '')
-        .slice(0, 2)
-        .replace(/./g, c => String.fromCodePoint(0x1f1a5 + c.charCodeAt(0)));
-}
-
 function Card({ t }: { t: Testimonial }) {
     const rating = t.rating ?? 5;
     return (
@@ -189,7 +180,6 @@ function Card({ t }: { t: Testimonial }) {
                         display: 'flex', alignItems: 'center', gap: '5px', marginTop: '2px',
                         fontSize: '11.5px', color: 'var(--text-muted)', fontFamily: satoshi, fontWeight: 500,
                     }}>
-                        <span aria-hidden="true" style={{ fontFamily: emoji, fontSize: '13px', lineHeight: 1 }}>{flag(t.code)}</span>
                         <span>{t.country}</span>
                     </div>
                 </div>
@@ -233,7 +223,7 @@ export default function Testimonials({ items = TESTIMONIALS }: { items?: Testimo
                     What people say
                 </span>
                 <h2 style={{
-                    fontSize: isMobile ? '28px' : '40px', fontWeight: 700, letterSpacing: '-0.04em',
+                    fontSize: isMobile ? '28px' : '40px', fontWeight: 700, letterSpacing: '-0.01em',
                     lineHeight: 1.08, margin: '14px 0 0', fontFamily: clash,
                 }}>
                     Weeks that actually got finished

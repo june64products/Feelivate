@@ -9,15 +9,17 @@ const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
 
 // Single source of truth for the site's primary navigation links.
 // No "Pricing" tab: the product is free, and a pricing tab reads as a paywall
-// to someone who has not read a word yet. The answer lives on the home page
-// ("What it costs"), in the FAQ, and on /pricing itself — still linked from the
-// footer and still indexed for anyone who searches for it.
+// to someone who has not read a word yet. No "Blog" tab until there are
+// articles to read — an empty page makes the whole product look unfinished.
 export const NAV_LINKS = [
   { label: 'Features', to: '/features' },
   { label: 'About', to: '/about' },
-  { label: 'Blog', to: '/blog' },
   { label: 'Contact', to: '/contact' },
 ];
+
+/** Where "Start free" goes: the sign-up form, not the sign-in form. */
+export const SIGNUP_PATH = '/login?mode=signup';
+export const SIGNIN_PATH = '/login';
 
 type Props = {
   /**
@@ -31,8 +33,8 @@ type Props = {
 
 /**
  * The one navbar used across every page: theme-aware logo + animated PillNav
- * + Start Free CTA. Colours are driven entirely by CSS variables so it adapts
- * to the device's light/dark mode via the `data-theme` attribute.
+ * + Sign in + Start Free CTA. On phones the CTA also lives in a bar fixed to
+ * the bottom of the screen, so it never scrolls away.
  */
 export default function BrandNav({ variant = 'sticky' }: Props) {
   const { isMobile, isTablet } = useWindowSize();
@@ -43,6 +45,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
   const floating = variant === 'floating';
   const isFixed = variant === 'floating' || variant === 'fixed';
   const activeLabel = NAV_LINKS.find((l) => l.to === pathname)?.label;
+  const onAuthPage = pathname.startsWith('/login');
 
   const ctaStyle: React.CSSProperties = {
     background: 'var(--btn-primary-bg)',
@@ -59,8 +62,19 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
     transition: 'opacity 160ms ease',
     pointerEvents: 'auto',
   };
+  const signInStyle: React.CSSProperties = {
+    color: 'var(--text-primary)',
+    fontSize: '13.5px',
+    fontWeight: 700,
+    fontFamily: satoshi,
+    textDecoration: 'none',
+    whiteSpace: 'nowrap',
+    padding: '9px 6px',
+    pointerEvents: 'auto',
+  };
 
   return (
+    <>
     <nav
       style={{
         position: isFixed ? 'fixed' : 'sticky',
@@ -100,7 +114,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
             style={{ width: '26px', height: '26px', objectFit: 'contain', filter: 'var(--logo-filter)' }}
           />
         </div>
-        <span style={{ fontWeight: 700, fontSize: '18px', letterSpacing: '-0.03em', color: 'var(--text-primary)', fontFamily: clash }}>
+        <span style={{ fontWeight: 700, fontSize: '18px', letterSpacing: '-0.01em', color: 'var(--text-primary)', fontFamily: clash }}>
           Feelivate
         </span>
       </Link>
@@ -121,31 +135,38 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
         )}
 
         {!isMobile ? (
-          <Link
-            to="/login"
-            style={ctaStyle}
-            onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
-            onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
-          >
-            Start Free
-          </Link>
+          <>
+            {/* Existing members have their own door; "Start free" is for new ones. */}
+            {!onAuthPage && <Link to={SIGNIN_PATH} style={signInStyle}>Sign in</Link>}
+            <Link
+              to={SIGNUP_PATH}
+              style={ctaStyle}
+              onMouseEnter={(e) => (e.currentTarget.style.opacity = '0.85')}
+              onMouseLeave={(e) => (e.currentTarget.style.opacity = '1')}
+            >
+              Start Free
+            </Link>
+          </>
         ) : (
-          <button
-            onClick={() => setOpen((v) => !v)}
-            aria-label="Toggle menu"
-            style={{
-              background: 'var(--glass-hover)',
-              border: '1px solid var(--border-medium)',
-              borderRadius: '8px',
-              padding: '7px',
-              color: 'var(--text-primary)',
-              display: 'flex',
-              cursor: 'pointer',
-              pointerEvents: 'auto',
-            }}
-          >
-            {open ? <X size={18} /> : <Menu size={18} />}
-          </button>
+          <>
+            {!onAuthPage && <Link to={SIGNUP_PATH} style={{ ...ctaStyle, padding: '8px 14px', fontSize: '12px' }}>Start Free</Link>}
+            <button
+              onClick={() => setOpen((v) => !v)}
+              aria-label="Toggle menu"
+              style={{
+                background: 'var(--glass-hover)',
+                border: '1px solid var(--border-medium)',
+                borderRadius: '8px',
+                padding: '9px',
+                color: 'var(--text-primary)',
+                display: 'flex',
+                cursor: 'pointer',
+                pointerEvents: 'auto',
+              }}
+            >
+              {open ? <X size={18} /> : <Menu size={18} />}
+            </button>
+          </>
         )}
       </div>
 
@@ -173,7 +194,7 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
               to={l.to}
               onClick={() => setOpen(false)}
               style={{
-                padding: '12px 0',
+                padding: '13px 0',
                 fontSize: '15px',
                 fontWeight: 600,
                 fontFamily: satoshi,
@@ -184,11 +205,32 @@ export default function BrandNav({ variant = 'sticky' }: Props) {
               {l.label}
             </Link>
           ))}
-          <Link to="/login" onClick={() => setOpen(false)} style={{ ...ctaStyle, marginTop: '10px', textAlign: 'center' }}>
+          <Link to={SIGNIN_PATH} onClick={() => setOpen(false)} style={{ padding: '13px 0', fontSize: '15px', fontWeight: 600, fontFamily: satoshi, textDecoration: 'none', color: 'var(--text-secondary)' }}>
+            Sign in
+          </Link>
+          <Link to={SIGNUP_PATH} onClick={() => setOpen(false)} style={{ ...ctaStyle, marginTop: '10px', textAlign: 'center', padding: '13px 18px' }}>
             Start Free
           </Link>
         </div>
       )}
     </nav>
+
+    {/* Phone: the main action never scrolls out of reach. */}
+    {isMobile && !onAuthPage && !floating && (
+      <div
+        style={{
+          position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 99,
+          padding: '10px 16px calc(10px + env(safe-area-inset-bottom))',
+          background: 'color-mix(in srgb, var(--bg-primary) 88%, transparent)',
+          backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)',
+          borderTop: '1px solid var(--border-subtle)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px',
+        }}
+      >
+        <span style={{ fontSize: '12px', color: 'var(--text-secondary)', fontFamily: satoshi, fontWeight: 600 }}>Free · no card</span>
+        <Link to={SIGNUP_PATH} style={{ ...ctaStyle, padding: '12px 22px', fontSize: '13px' }}>Build my first week</Link>
+      </div>
+    )}
+    </>
   );
 }

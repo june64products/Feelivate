@@ -192,7 +192,7 @@ export default function AppWalkthrough() {
                             <div style={{ textAlign: 'center' }}>
                                 <div style={{
                                     fontSize: compact ? '15px' : '20px', fontWeight: 600, color: 'var(--text-primary)',
-                                    fontFamily: clash, letterSpacing: '-0.02em',
+                                    fontFamily: clash, letterSpacing: '-0.01em',
                                 }}>
                                     What do you want to change?
                                 </div>

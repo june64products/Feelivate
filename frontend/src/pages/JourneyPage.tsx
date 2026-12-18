@@ -489,10 +489,10 @@ export default function JourneyPage({ userId, sessionId, onJournalSaved, onRepor
                         >
                             <div style={{ padding: '18px 22px 8px', display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px' }}>
                                 <div>
-                                    <p style={{ margin: 0, fontSize: '10.5px', fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent-warm)', fontFamily: satoshi }}>
+                                    <p style={{ margin: 0, fontSize: '10.5px', fontWeight: 800, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--accent-warm-text)', fontFamily: satoshi }}>
                                         Week {reportData.week_number}{reportData.week_theme ? ` · ${reportData.week_theme}` : ''}
                                     </p>
-                                    <h2 style={{ margin: '6px 0 0', fontSize: 'clamp(22px, 5vw, 28px)', fontWeight: 600, letterSpacing: '-0.03em', lineHeight: 1.05, color: 'var(--text-primary)', fontFamily: clashDisplay }}>
+                                    <h2 style={{ margin: '6px 0 0', fontSize: 'clamp(22px, 5vw, 28px)', fontWeight: 600, letterSpacing: '-0.01em', lineHeight: 1.05, color: 'var(--text-primary)', fontFamily: clashDisplay }}>
                                         Week {reportData.week_number}, complete.
                                     </h2>
                                 </div>
@@ -586,7 +586,7 @@ export default function JourneyPage({ userId, sessionId, onJournalSaved, onRepor
                     </p>
                     <h1 style={{
                         fontSize: '19px', fontWeight: 700, color: 'var(--text-primary)',
-                        letterSpacing: '-0.02em', margin: 0, fontFamily: clashDisplay,
+                        letterSpacing: '-0.01em', margin: 0, fontFamily: clashDisplay,
                         display: 'flex', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap',
                     }}>
                         My Journey
@@ -1105,7 +1105,7 @@ export default function JourneyPage({ userId, sessionId, onJournalSaved, onRepor
                                                             }
                                                         </div>
                                                         <div style={{ textAlign: 'left' }}>
-                                                            <div style={{ fontSize: '14px', fontWeight: 700, letterSpacing: '-0.02em', fontFamily: clashDisplay, color: 'var(--text-primary)' }}>Week {aw.week_number} Report</div>
+                                                            <div style={{ fontSize: '14px', fontWeight: 700, letterSpacing: '-0.01em', fontFamily: clashDisplay, color: 'var(--text-primary)' }}>Week {aw.week_number} Report</div>
                                                             <div style={{ fontSize: '11px', color: 'var(--text-secondary)', marginTop: '2px', fontFamily: satoshi }}>
                                                                 {aw.week_start} – {aw.week_end}
                                                                 {aw.report?.consistency_score !== undefined && (

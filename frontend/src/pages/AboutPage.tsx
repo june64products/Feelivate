@@ -84,7 +84,7 @@ export default function AboutPage() {
       {/* Why we started */}
       <section style={{ padding: pad, borderBottom: '1px solid var(--border-subtle)' }}>
         <div style={{ maxWidth: '760px', margin: '0 auto' }}>
-          <h2 style={{ fontSize: isMobile ? '26px' : '34px', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1.1, fontFamily: clash, marginBottom: '20px' }}>
+          <h2 style={{ fontSize: isMobile ? '26px' : '34px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.1, fontFamily: clash, marginBottom: '20px' }}>
             Why we started
           </h2>
           <p style={{ fontSize: isMobile ? '15px' : '16.5px', color: 'var(--text-secondary)', lineHeight: 1.75, fontFamily: satoshi, fontWeight: 500, marginBottom: '16px' }}>
@@ -104,7 +104,7 @@ export default function AboutPage() {
         <div style={{ maxWidth: '960px', margin: '0 auto' }}>
           <div style={{ marginBottom: '32px' }}>
             <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: 'var(--text-muted)', fontFamily: satoshi }}>What we believe</span>
-            <h2 style={{ fontSize: isMobile ? '26px' : '34px', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1.1, fontFamily: clash, marginTop: '12px' }}>
+            <h2 style={{ fontSize: isMobile ? '26px' : '34px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.1, fontFamily: clash, marginTop: '12px' }}>
               Four principles behind everything
             </h2>
           </div>
@@ -112,7 +112,7 @@ export default function AboutPage() {
             {PRINCIPLES.map((p, i) => (
               <div key={p.title} style={{ padding: isMobile ? '24px 20px' : '30px 26px', background: 'var(--bg-primary)' }}>
                 <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', fontFamily: satoshi, letterSpacing: '0.08em', marginBottom: '12px' }}>{String(i + 1).padStart(2, '0')}</div>
-                <h3 style={{ fontSize: isMobile ? '18px' : '20px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', marginBottom: '10px' }}>{p.title}</h3>
+                <h3 style={{ fontSize: isMobile ? '18px' : '20px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', marginBottom: '10px' }}>{p.title}</h3>
                 <p style={{ fontSize: '14px', color: 'var(--text-secondary)', lineHeight: 1.65, fontFamily: satoshi, fontWeight: 500 }}>{p.desc}</p>
               </div>
             ))}
@@ -125,7 +125,7 @@ export default function AboutPage() {
         <div style={{ maxWidth: '760px', margin: '0 auto' }}>
           {STORY.map((s, i) => (
             <div key={s.label} style={{ paddingTop: i === 0 ? 0 : '30px', paddingBottom: '30px', borderTop: i === 0 ? 'none' : '1px solid var(--border-subtle)' }}>
-              <h2 style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent-warm)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: '14px', fontFamily: satoshi }}>{s.label}</h2>
+              <h2 style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent-warm-text)', letterSpacing: '0.14em', textTransform: 'uppercase', marginBottom: '14px', fontFamily: satoshi }}>{s.label}</h2>
               {s.body.map((para, j) => (
                 <p key={j} style={{ fontSize: isMobile ? '15px' : '16px', color: 'var(--text-secondary)', lineHeight: 1.75, fontFamily: satoshi, fontWeight: 500, marginBottom: j === s.body.length - 1 ? 0 : '14px' }}>{para}</p>
               ))}
@@ -138,7 +138,7 @@ export default function AboutPage() {
       <section style={{ padding: pad, borderBottom: '1px solid var(--border-subtle)' }}>
         <div style={{ maxWidth: '760px', margin: '0 auto' }}>
           <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.15em', textTransform: 'uppercase', color: 'var(--text-muted)', fontFamily: satoshi }}>The team</span>
-          <h2 style={{ fontSize: isMobile ? '26px' : '34px', fontWeight: 700, letterSpacing: '-0.04em', lineHeight: 1.1, fontFamily: clash, margin: '12px 0 16px' }}>
+          <h2 style={{ fontSize: isMobile ? '26px' : '34px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.1, fontFamily: clash, margin: '12px 0 16px' }}>
             Built by JUNE64
           </h2>
           <p style={{ fontSize: isMobile ? '15px' : '16.5px', color: 'var(--text-secondary)', lineHeight: 1.75, fontFamily: satoshi, fontWeight: 500 }}>

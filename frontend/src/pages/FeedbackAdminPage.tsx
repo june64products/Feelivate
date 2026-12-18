@@ -177,7 +177,7 @@ function Notes({ it }: { it: FeedbackAdminItem }) {
 
 function Stars({ n }: { n: number }) {
     return (
-        <span aria-label={`${n} of 5`} style={{ display: 'inline-flex', gap: '2px', color: 'var(--accent-warm)' }}>
+        <span aria-label={`${n} of 5`} style={{ display: 'inline-flex', gap: '2px', color: 'var(--accent-warm-text)' }}>
             {[1, 2, 3, 4, 5].map((i) => <Star key={i} size={12} fill={i <= n ? 'currentColor' : 'none'} strokeWidth={1.6} style={{ opacity: i <= n ? 1 : 0.35 }} />)}
         </span>
     );

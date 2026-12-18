@@ -139,8 +139,8 @@ export default function BlogPage() {
                       <div style={{ height: '6px', background: 'var(--accent-warm)' }} />
                     )}
                     <div style={{ padding: '22px 22px 24px', display: 'flex', flexDirection: 'column', flex: 1 }}>
-                      <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--accent-warm)', letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: satoshi }}>{p.category}</span>
-                      <h2 style={{ fontSize: '19px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', margin: '10px 0 8px', lineHeight: 1.2 }}>{p.title}</h2>
+                      <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--accent-warm-text)', letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: satoshi }}>{p.category}</span>
+                      <h2 style={{ fontSize: '19px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', margin: '10px 0 8px', lineHeight: 1.2 }}>{p.title}</h2>
                       <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, fontFamily: satoshi, fontWeight: 500, margin: '0 0 16px', flex: 1 }}>{p.excerpt}</p>
                       <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: satoshi, fontWeight: 500 }}>
                         {formatDate(p.published_at)} · {p.reading_minutes} min read
@@ -157,8 +157,8 @@ export default function BlogPage() {
                   <div className="svc-icon" style={{ width: '44px', height: '44px', borderRadius: '4px', border: '1px solid var(--border-medium)', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '18px' }}>
                     <t.icon size={18} />
                   </div>
-                  <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--accent-warm)', letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: satoshi }}>Coming soon</span>
-                  <h2 style={{ fontSize: '18px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', margin: '12px 0 8px' }}>{t.title}</h2>
+                  <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--accent-warm-text)', letterSpacing: '0.12em', textTransform: 'uppercase', fontFamily: satoshi }}>Coming soon</span>
+                  <h2 style={{ fontSize: '18px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', margin: '12px 0 8px' }}>{t.title}</h2>
                   <p style={{ fontSize: '13px', color: 'var(--text-secondary)', lineHeight: 1.6, fontFamily: satoshi, fontWeight: 500 }}>{t.desc}</p>
                 </div>
               ))}
@@ -169,7 +169,7 @@ export default function BlogPage() {
 
       {/* Closing CTA */}
       <section style={{ padding: isMobile ? '24px 20px 72px' : '32px 48px 100px', textAlign: 'center', borderTop: '1px solid var(--border-subtle)' }}>
-        <h2 style={{ fontSize: isMobile ? '26px' : '38px', fontWeight: 700, letterSpacing: '-0.04em', fontFamily: clash, margin: '48px 0 12px', lineHeight: 1.05 }}>
+        <h2 style={{ fontSize: isMobile ? '26px' : '38px', fontWeight: 700, letterSpacing: '-0.01em', fontFamily: clash, margin: '48px 0 12px', lineHeight: 1.05 }}>
           Don't just read about it. <span style={{ fontStyle: 'italic', fontFamily: "'Georgia', serif", fontWeight: 400, color: 'var(--text-secondary)' }}>Do</span> it.
         </h2>
         <p style={{ fontSize: '15px', color: 'var(--text-secondary)', fontFamily: satoshi, fontWeight: 500, marginBottom: '26px' }}>Turn the ideas into a plan this week. Free for founding members.</p>

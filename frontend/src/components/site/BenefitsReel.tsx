@@ -213,8 +213,8 @@ export default function BenefitsReel() {
                             transition={{ duration: 0.28, delay: 0.05 }}
                             style={{ flexShrink: 0 }}
                         >
-                            <div style={{ ...kicker, color: 'var(--accent-warm)', marginBottom: '3px' }}>You get</div>
-                            <div style={{ fontSize: compact ? '12.5px' : '13.5px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', color: 'var(--text-primary)', lineHeight: 1.15, marginBottom: '3px' }}>
+                            <div style={{ ...kicker, color: 'var(--accent-warm-text)', marginBottom: '3px' }}>You get</div>
+                            <div style={{ fontSize: compact ? '12.5px' : '13.5px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', color: 'var(--text-primary)', lineHeight: 1.15, marginBottom: '3px' }}>
                                 {active.title}
                             </div>
                             <p style={{ fontSize: compact ? '10px' : '10.5px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0, fontWeight: 500 }}>
@@ -303,7 +303,7 @@ function PlanPreview({ compact }: { compact: boolean }) {
     const days = [['Mon', 'Easy 20-min walk + 5 min jog'], ['Tue', 'Rest or gentle stretching'], ['Wed', 'Intervals: 1 min jog, 2 min walk × 6'], ['Thu', 'Mobility, 15 minutes']];
     return (
         <Frame head={<>
-            <div><div style={kicker}>Week 1</div><div style={{ fontSize: '12px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>Build the running habit</div></div>
+            <div><div style={kicker}>Week 1</div><div style={{ fontSize: '12px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', color: 'var(--text-primary)' }}>Build the running habit</div></div>
             <motion.span
                 initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.6, type: 'spring', stiffness: 300, damping: 20 }}
                 style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '4px 9px', borderRadius: '100px', background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-text)', fontSize: '8.5px', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase' }}
@@ -332,10 +332,10 @@ function EmailPreview() {
                 <Mail size={11} style={{ color: 'var(--text-secondary)' }} />
             </div>
             <div><div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-primary)', fontFamily: clash }}>Wednesday · your task</div><div style={kicker}>7:00 AM · your timezone</div></div>
-            <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }} style={{ ...kicker, marginLeft: 'auto', color: 'var(--accent-warm)' }}>Just now</motion.span>
+            <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }} style={{ ...kicker, marginLeft: 'auto', color: 'var(--accent-warm-text)' }}>Just now</motion.span>
         </>}>
-            <div style={{ ...kicker, color: 'var(--accent-warm)', marginBottom: '4px' }}>Today</div>
-            <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.02em', color: 'var(--text-primary)', marginBottom: '4px' }}>Intervals: 1 min jog, 2 min walk × 6</div>
+            <div style={{ ...kicker, color: 'var(--accent-warm-text)', marginBottom: '4px' }}>Today</div>
+            <div style={{ fontSize: '12px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', color: 'var(--text-primary)', marginBottom: '4px' }}>Intervals: 1 min jog, 2 min walk × 6</div>
             <p style={{ fontSize: '10px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: '0 0 8px' }}>Easy pace. The goal is to show up, not to race. Lay your shoes out tonight.</p>
             <div style={{ display: 'flex', gap: '6px' }}>
                 {['Start slower than feels right', 'Stop with something left'].map(t => (
@@ -351,14 +351,14 @@ function StreakPreview() {
     const done = [true, true, true, true, true, false, false];
     return (
         <Frame head={<>
-            <Flame size={13} style={{ color: 'var(--accent-warm)' }} />
+            <Flame size={13} style={{ color: 'var(--accent-warm-text)' }} />
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-primary)', fontFamily: clash }}>Streak</div>
             <span style={{ ...kicker, marginLeft: 'auto' }}>Best 12</span>
         </>}>
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px', marginBottom: '10px' }}>
                 <motion.span
                     initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-                    style={{ fontSize: '30px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.04em', color: 'var(--text-primary)', lineHeight: 1 }}
+                    style={{ fontSize: '30px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', color: 'var(--text-primary)', lineHeight: 1 }}
                 >5</motion.span>
                 <span style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--text-secondary)' }}>days in a row</span>
             </div>
@@ -389,7 +389,7 @@ function ReportPreview({ compact }: { compact: boolean }) {
     return (
         <Frame head={<>
             <div style={kicker}>Week 1 · Report</div>
-            <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '9.5px', fontWeight: 700, color: 'var(--accent-warm)' }}><Flame size={10} /> 5-day streak</span>
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '9.5px', fontWeight: 700, color: 'var(--accent-warm-text)' }}><Flame size={10} /> 3-day streak</span>
         </>}>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '8px' }}>
                 {[['86%', 'Consistency', 'var(--text-primary)'], ['6', 'Done', '#10b981'], ['1', 'Missed', '#ef4444']].map(([v, l, c], n) => (
@@ -398,7 +398,7 @@ function ReportPreview({ compact }: { compact: boolean }) {
                         initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15 + n * 0.08 }}
                         style={{ padding: '7px 8px', borderRadius: '7px', background: 'var(--bg-surface)', border: '1px solid var(--border-subtle)' }}
                     >
-                        <div style={{ fontSize: '15px', fontWeight: 700, color: c, fontFamily: clash, letterSpacing: '-0.03em', lineHeight: 1 }}>{v}</div>
+                        <div style={{ fontSize: '15px', fontWeight: 700, color: c, fontFamily: clash, letterSpacing: '-0.01em', lineHeight: 1 }}>{v}</div>
                         <div style={{ ...kicker, marginTop: '2px', fontSize: '7.5px' }}>{l}</div>
                     </motion.div>
                 ))}
@@ -412,8 +412,8 @@ function ReportPreview({ compact }: { compact: boolean }) {
             </div>
             {!compact && (
                 <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }} style={{ padding: '7px 9px', borderRadius: '7px', display: 'flex', gap: '7px', background: 'var(--glass-surface)', border: '1px solid var(--border-subtle)' }}>
-                    <TrendingUp size={12} style={{ color: 'var(--accent-warm)', flexShrink: 0, marginTop: '1px' }} />
-                    <p style={{ fontSize: '9.5px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>You skipped Thursday, same as last week. Week 2 moves that run to the morning.</p>
+                    <TrendingUp size={12} style={{ color: 'var(--accent-warm-text)', flexShrink: 0, marginTop: '1px' }} />
+                    <p style={{ fontSize: '9.5px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>You skipped Thursday. You had an evening plan. Week 2 moves that run to the morning.</p>
                 </motion.div>
             )}
         </Frame>

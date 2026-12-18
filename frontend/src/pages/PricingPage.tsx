@@ -69,9 +69,9 @@ export default function PricingPage() {
       {/* Plan card */}
       <section style={{ padding: isMobile ? '48px 20px' : '64px 48px' }}>
         <div style={{ maxWidth: '460px', margin: '0 auto', border: '1px solid var(--border-medium)', borderRadius: '4px', padding: isMobile ? '28px 24px' : '36px 32px', background: 'var(--card-bg)' }}>
-          <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--accent-warm)', fontFamily: satoshi }}>Founding Member</span>
+          <span style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--accent-warm-text)', fontFamily: satoshi }}>Founding Member</span>
           <div style={{ display: 'flex', alignItems: 'baseline', gap: '10px', margin: '14px 0 6px' }}>
-            <span style={{ fontSize: '52px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.05em', lineHeight: 1 }}>Free</span>
+            <span style={{ fontSize: '52px', fontWeight: 700, fontFamily: clash, letterSpacing: '-0.01em', lineHeight: 1 }}>Free</span>
             <span style={{ fontSize: '14px', color: 'var(--text-muted)', fontFamily: satoshi, fontWeight: 500 }}>while in early access</span>
           </div>
           <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', lineHeight: 1.6, fontFamily: satoshi, fontWeight: 500, marginBottom: '22px' }}>
@@ -80,7 +80,7 @@ export default function PricingPage() {
           <ul style={{ listStyle: 'none', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '26px' }}>
             {INCLUDED.map((item) => (
               <li key={item} style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', fontSize: '13.5px', color: 'var(--text-primary)', fontFamily: satoshi, fontWeight: 500, lineHeight: 1.45 }}>
-                <Check size={16} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--accent-warm)' }} /> {item}
+                <Check size={16} style={{ flexShrink: 0, marginTop: '1px', color: 'var(--accent-warm-text)' }} /> {item}
               </li>
             ))}
           </ul>
@@ -91,7 +91,7 @@ export default function PricingPage() {
       {/* FAQ */}
       <section style={{ padding: isMobile ? '16px 20px 72px' : '24px 48px 100px' }}>
         <div style={{ maxWidth: '720px', margin: '0 auto' }}>
-          <h2 style={{ fontSize: isMobile ? '24px' : '32px', fontWeight: 700, letterSpacing: '-0.04em', fontFamily: clash, textAlign: 'center', marginBottom: '28px' }}>Pricing FAQ</h2>
+          <h2 style={{ fontSize: isMobile ? '24px' : '32px', fontWeight: 700, letterSpacing: '-0.01em', fontFamily: clash, textAlign: 'center', marginBottom: '28px' }}>Pricing FAQ</h2>
           <div style={{ border: '1px solid var(--border-medium)', borderRadius: '2px', overflow: 'hidden' }}>
             {FAQS.map((f, i) => (
               <div key={f.q} style={{ borderTop: i === 0 ? 'none' : '1px solid var(--border-subtle)' }}>

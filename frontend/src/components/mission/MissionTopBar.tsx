@@ -31,7 +31,6 @@ interface MissionTopBarProps {
     onOpenArchive: () => void;
     onOpenAlerts: () => void;
     onOpenCalendar: () => void;
-    onOpenPlanInfo: () => void;
     onStopSession: () => void;
     onLogout: () => void;
 }
@@ -44,7 +43,7 @@ interface MissionTopBarProps {
 export default function MissionTopBar({
     userId, activeSessionId, sessionFocus, currentWeek, streak, isPlanActive,
     todayDone, todayIso, demoMode, demoMenuOpen, refreshKey, onSelectSession, onNewGoal, onOpenArchive,
-    onOpenAlerts, onOpenCalendar, onOpenPlanInfo, onStopSession, onLogout,
+    onOpenAlerts, onOpenCalendar, onStopSession, onLogout,
 }: MissionTopBarProps) {
     const [menuOpen, setMenuOpen] = useState(false);
     const [streakOpen, setStreakOpen] = useState(false);
@@ -334,17 +333,8 @@ export default function MissionTopBar({
                     <DeskTile tour="reports-button" icon={<Archive size={16} />} label="Reports" onClick={onOpenArchive} />
                     <DeskTile tour="alerts-button" icon={<Bell size={16} />} label="Alerts" onClick={onOpenAlerts} />
                     <DeskTile icon={<Calendar size={16} />} label="Calendar" onClick={onOpenCalendar} />
-                    <button
-                        onClick={onOpenPlanInfo}
-                        style={{
-                            padding: '8px 14px', borderRadius: '100px', border: 'none',
-                            background: 'var(--btn-primary-bg)', color: 'var(--btn-primary-text)',
-                            fontSize: '11px', fontWeight: 800, cursor: 'pointer',
-                            fontFamily: satoshi, letterSpacing: '0.06em', textTransform: 'uppercase',
-                        }}
-                    >
-                        Upgrade
-                    </button>
+                    {/* No "Upgrade" button: there is nothing to upgrade to, and the word
+                        made new members think a bill was coming. */}
                 </>
             )}
             <ProfileMenu onLogout={onLogout} />

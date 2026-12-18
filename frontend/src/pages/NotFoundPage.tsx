@@ -16,10 +16,10 @@ export default function NotFoundPage() {
     >
       <section style={{ padding: isMobile ? '80px 20px' : '140px 48px', textAlign: 'center' }}>
         <div style={{ maxWidth: '560px', margin: '0 auto' }}>
-          <h1 style={{ fontSize: isMobile ? '96px' : '160px', fontWeight: 700, letterSpacing: '-0.06em', lineHeight: 0.9, fontFamily: clash, color: 'var(--text-primary)', marginBottom: '8px' }}>
+          <h1 style={{ fontSize: isMobile ? '96px' : '160px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 0.9, fontFamily: clash, color: 'var(--text-primary)', marginBottom: '8px' }}>
             404
           </h1>
-          <h2 style={{ fontSize: isMobile ? '22px' : '30px', fontWeight: 700, letterSpacing: '-0.03em', fontFamily: clash, marginBottom: '14px' }}>
+          <h2 style={{ fontSize: isMobile ? '22px' : '30px', fontWeight: 700, letterSpacing: '-0.01em', fontFamily: clash, marginBottom: '14px' }}>
             This page took a day off.
           </h2>
           <p style={{ fontSize: '15px', color: 'var(--text-secondary)', lineHeight: 1.65, fontFamily: satoshi, fontWeight: 500, marginBottom: '30px' }}>

@@ -87,7 +87,7 @@ const GoogleCallbackPage: React.FC = () => {
                         : <X size={24} style={{ color: '#d97757' }} />}
                 </div>
 
-                <h2 style={{ fontSize: '23px', fontWeight: 700, letterSpacing: '-0.03em', color: '#f5f5f5', marginBottom: '10px', fontFamily: clash }}>
+                <h2 style={{ fontSize: '23px', fontWeight: 700, letterSpacing: '-0.01em', color: '#f5f5f5', marginBottom: '10px', fontFamily: clash }}>
                     {status === 'error' ? 'Sign-in failed' : 'Signing you in'}
                 </h2>
                 <p style={{ fontSize: '13.5px', color: 'rgba(245,245,245,0.6)', lineHeight: 1.6, fontFamily: satoshi, fontWeight: 500, wordBreak: 'break-word' }}>

@@ -354,8 +354,8 @@ export default function BlogAdminPage() {
             </div>
 
             <div style={{ ...label, marginTop: 0 }}>Article preview</div>
-            <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent-warm)' }}>{draft.category}</div>
-            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', letterSpacing: '-0.03em', lineHeight: 1.1, margin: '8px 0 10px' }}>{draft.title || 'Untitled'}</h1>
+            <div style={{ fontSize: '11px', fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--accent-warm-text)' }}>{draft.category}</div>
+            <h1 style={{ fontFamily: 'var(--font-display)', fontSize: '28px', letterSpacing: '-0.01em', lineHeight: 1.1, margin: '8px 0 10px' }}>{draft.title || 'Untitled'}</h1>
             <p style={{ color: 'var(--text-secondary)', margin: '0 0 16px', fontSize: '15px' }}>{seoDescription}</p>
             {draft.cover && <img src={draft.cover} alt={draft.coverAlt} style={{ width: '100%', borderRadius: '10px', marginBottom: '16px' }} />}
             {/* Admin-authored Markdown rendered by the server; nothing here comes from visitors. */}
