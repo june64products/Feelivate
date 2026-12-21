@@ -18,11 +18,16 @@ import LegalDoc, { type LegalSection } from '../components/legal/LegalDoc';
  * the weekly report is written and how it shapes the next week, and that the
  * emotion score may be referred to in emails.
  *
+ * 21 December 2026: added the home-page preview (trying the mentor before
+ * sign-up, what a guest draft is and what happens to it), the one "your week
+ * is waiting" email, the Android app and its notifications, Google as the
+ * first sign-up option, and automated use of the preview under acceptable use.
+ *
  * TERMS_VERSION follows the Privacy Policy's version scheme (the date of the
  * last material change).
  */
-const TERMS_VERSION = '2026-10-25';
-const LAST_UPDATED = '25 October 2026';
+const TERMS_VERSION = '2026-12-21';
+const LAST_UPDATED = '21 December 2026';
 
 const HELPLINES: string[][] = [
   ['UK', 'Samaritans (24/7)', '116 123 (free)'],
@@ -39,23 +44,34 @@ const HELPLINES: string[][] = [
 
 const SECTIONS: LegalSection[] = [
   { id: 'agreement', h: 'This agreement', blocks: [
-    { t: 'p', text: 'By (i) accessing our site, (ii) creating an account, or (iii) using our services, you acknowledge and accept these Terms of Service, as updated from time to time ("Terms"). If you disagree, you may opt not to use our site.' },
+    { t: 'p', text: 'By (i) accessing our site, (ii) using the preview on our home page, (iii) creating an account, or (iv) using our services, you acknowledge and accept these Terms of Service, as updated from time to time ("Terms"). If you disagree, you may opt not to use our site.' },
     { t: 'p', text: 'This agreement constitutes an electronic record under the laws and regulations governing electronic records in the United Kingdom and the European Union. It is produced by a computer system and does not require a physical or digital signature.' },
     { t: 'p', text: 'In these Terms, "we", "our" and "us" refer to JUNE64 Ltd, a private limited company incorporated under the Companies Act 2006 (company number 16436481) with its registered office at 124–128 City Road, London, England ("Feelivate"), the provider of Feelivate. "You", "your" and "user" refer to the natural person who uses our Services and is legally capable of entering into a binding contract.' },
     { t: 'p', text: 'These Terms and our [Privacy Policy](https://feelivate.com/privacy) form a legally binding agreement between you and Feelivate.' },
   ] },
 
   { id: 'who-can-use', h: 'Who can use Feelivate', blocks: [
-    { t: 'p', text: 'You must be 18 or older. We ask you to confirm this when you sign up. If we learn that an account belongs to someone under 18, we will close it and delete the data.' },
-    { t: 'p', text: 'To register, provide an email address and a password, or sign in with your Google account. You may optionally add your name. When registering, ensure your information is accurate, current and complete.' },
+    { t: 'p', text: 'You must be 18 or older — to create an account and to use the preview on the home page. We ask you to confirm this when you sign up. If we learn that an account belongs to someone under 18, we will close it and delete the data.' },
+    { t: 'p', text: 'To register, sign in with your Google account, or provide an email address and a password of at least eight characters. You may optionally add your name. When registering, ensure your information is accurate, current and complete.' },
     { t: 'p', text: 'You are responsible for keeping your login details secure and for what happens under your account. You agree not to sell, transfer or assign your account, to keep your account details private, and to report any unauthorised use to us immediately.' },
   ] },
 
   { id: 'what-is-feelivate', h: 'What is Feelivate?', blocks: [
-    { t: 'p', text: 'Feelivate is an AI accountability partner. You describe a goal, it builds a specific 7-day plan, and it holds you to it with daily emails, check-ins, streaks and weekly reports. You can also record voice notes and log how you are feeling, and the mentor adapts the next week accordingly (the "Service" or "Services").' },
-    { t: 'p', text: 'If you turn task emails on, you get a morning email with the day\'s task and your partner\'s reading of the previous evening\'s voice note, one evening note on days when that night\'s voice note is still missing, a recovery email after a missed day, and a note when a weekly review is ready. Nothing else is sent.' },
+    { t: 'p', text: 'Feelivate is an AI accountability partner. You describe a goal, it builds a specific 7-day plan, and it holds you to it with daily emails, check-ins, streaks and weekly reports. You can also record voice notes and log how you are feeling, and the mentor adapts the next week accordingly (the "Service" or "Services"). It is available at feelivate.com and, where we make it available, as the Feelivate Android app; these Terms apply to both.' },
+    { t: 'p', text: 'If you turn task emails on, you get a morning email with the day\'s task and your partner\'s reading of the previous evening\'s voice note, one evening note on days when that night\'s voice note is still missing, a recovery email after a missed day, short countdown notes before a week you scheduled to start later, and a note when a weekly review is ready. Separately, if you build a plan and leave without locking it, we send one email the next morning to the address you signed up with — once per draft, whether or not task emails are on — because the week you built is waiting. Nothing else is sent. In the Android app the same moments arrive as notifications instead, if you switch them on there.' },
     { t: 'p', text: 'You are talking to an AI system, not a human. Every response in the app is generated by a large language model. If you ask it whether it is an AI, it will tell you the truth.' },
     { t: 'p', text: 'We may add, change or remove features. If a change materially reduces what you get, we will tell you in advance.' },
+  ] },
+
+  { id: 'preview', h: 'Trying Feelivate before you sign up', blocks: [
+    { t: 'p', text: 'On the home page you can type a goal, answer the mentor\'s questions and see a draft week before you create an account (the "preview"). The preview is the real mentor: the same questions, the same plan-building, the same safety screening.' },
+    { t: 'ul', items: [
+      'The preview shows the draft\'s theme and its first two days. The rest of the week, and everything that follows — locking it, daily emails, check-ins, streaks, reports — needs an account.',
+      'A preview is held for you for 24 hours in the browser you used, and on our server for seven days. If you create an account from it, the draft and your conversation move into that account as they are; if you do not, they are erased after seven days. See the Privacy Policy, "Trying Feelivate without an account", for exactly what is stored and why.',
+      'Nothing in the preview is locked or binding. A draft that arrives in your new account is still a draft until you press "Let\'s go".',
+      'The preview is for people, one goal at a time. We may limit how many previews a device can start in a day, and we may refuse or remove previews generated automatically or in bulk.',
+      'Everything in "Feelivate is NOT a health service", "What the AI can and cannot do" and "Limits on liability" applies to the preview exactly as it applies to the rest of the Service.',
+    ] },
   ] },
 
   { id: 'tone', h: 'How Feelivate talks to you', blocks: [
@@ -65,7 +81,7 @@ const SECTIONS: LegalSection[] = [
   ] },
 
   { id: 'not-a-health-service', h: 'Feelivate is NOT a health service', blocks: [
-    { t: 'note', text: '**Important notice.** Please review this section carefully. By creating an account you confirm that you have read and understood it, and that you understand Feelivate is not a health or crisis service.' },
+    { t: 'note', text: '**Important notice.** Please review this section carefully. By creating an account you confirm that you have read and understood it, and that you understand Feelivate is not a health or crisis service. It applies equally to the preview on the home page.' },
     { t: 'h3', text: 'What Feelivate cannot do for you' },
     { t: 'p', text: 'Feelivate is not a medical, psychological, psychiatric, therapeutic or mental-health service. It is not a medical device as defined under the Medical Devices Regulation (EU) 2017/745, the UK Medical Devices Regulations 2002, or any equivalent legislation.' },
     { t: 'p', text: 'It does not:' },
@@ -97,7 +113,7 @@ const SECTIONS: LegalSection[] = [
     { t: 'p', text: 'When you approve a week, the plan locks. You cannot quietly soften it mid-week to make it easier. That is a deliberate commitment device, and it is the core of how the product works.' },
     { t: 'p', text: 'To be clear about what locking is not: it is a rule inside the app, not an obligation you owe us. You can end a goal at any time with "Finish this goal" in the goal menu, and start a new one. Nothing is charged, forfeited or penalised if you stop. Streaks and reports are motivational features, nothing more.' },
     { t: 'h3', text: 'Choosing when a week starts' },
-    { t: 'p', text: 'When you set up a goal you choose the day your first week begins: today, or a date within the next 14 days. A week always runs from its start day to the following Sunday, so a Saturday or Sunday start moves to the Monday after it. Nothing is due before the start; if you have turned on task emails, we may send short countdown notes on the days before it.' },
+    { t: 'p', text: 'When you set up a goal you choose the day your first week begins: today, or a date within the next 14 days. A week always runs from its start day to the following Sunday, so a Saturday or Sunday start moves to the Monday after it. A draft built in the home-page preview carries no start day; you choose it when you lock the week in your account. Nothing is due before the start; if you have turned on task emails, we may send short countdown notes on the days before it.' },
     { t: 'h3', text: 'Weekly reports and the next week' },
     { t: 'p', text: 'When a week ends, your partner writes its report from every voice note you recorded that week, read in full, together with your goal, your reason and the days you missed. From your second week on, the whole of the previous report is read as well, and the next week\'s plan is built from it. A week with few or no voice notes gets a thinner report; that is not a fault. Lines shown in a report as your own words are taken from your transcripts; everything else in it is the AI\'s reading of your week and can be wrong. A report, once written, is not rewritten.' },
     { t: 'h3', text: 'Finishing a goal' },
@@ -105,9 +121,9 @@ const SECTIONS: LegalSection[] = [
   ] },
 
   { id: 'your-content', h: 'Your content', blocks: [
-    { t: 'p', text: 'Your goals, plans, journal entries, voice transcripts, notes and all other content you create ("Your Content") remain yours. We claim no ownership of it.' },
-    { t: 'p', text: 'To provide Feelivate to you, you grant us a limited, non-exclusive, royalty-free licence to store, process (including sending to our AI providers as described in our Privacy Policy) and display Your Content back to you. This licence ends when you delete your account.' },
-    { t: 'p', text: 'We do not publish, sell or use Your Content for advertising.' },
+    { t: 'p', text: 'Your goals, plans, journal entries, voice transcripts, notes and all other content you create — in the preview or in your account ("Your Content") — remain yours. We claim no ownership of it.' },
+    { t: 'p', text: 'To provide Feelivate to you, you grant us a limited, non-exclusive, royalty-free licence to store, process (including sending to our AI providers as described in our Privacy Policy) and display Your Content back to you. This licence ends when you delete your account, or, for a preview you never turned into an account, when the preview is erased.' },
+    { t: 'p', text: 'We do not publish, sell or use Your Content for advertising. The measurement tools described in the Privacy Policy count steps; they never receive Your Content.' },
     { t: 'p', text: 'You can download everything at any time from Profile → Download my data as a machine-readable JSON file, free of charge. This remains available if we ever terminate or change the service.' },
     { t: 'h3', text: 'Our intellectual property' },
     { t: 'p', text: 'All rights to the Feelivate platform, software, prompts, trademarks and underlying technology remain ours. You may use the service only for your personal, non-commercial purposes. You may not copy, modify, reverse-engineer or resell any part of it.' },
@@ -123,6 +139,7 @@ const SECTIONS: LegalSection[] = [
       'break any law or use the service to harm or harass anyone;',
       'attempt to break, overload, reverse-engineer or gain unauthorised access to the service;',
       'resell, redistribute, sublicense or scrape the service in bulk;',
+      'use scripts, bots or other automated means to start previews, create accounts or generate plans;',
       'upload anyone else\'s personal information without their explicit consent;',
       'upload unlawful, defamatory, abusive or infringing content;',
       'create multiple accounts or use another person\'s account without permission.',
@@ -155,7 +172,7 @@ const SECTIONS: LegalSection[] = [
   ] },
 
   { id: 'liability', h: 'Limits on liability', blocks: [
-    { t: 'note', text: '**You use Feelivate at your own risk.** To the fullest extent permitted by law, we exclude all liability for any loss, damage, injury, cost or expense of any kind arising from your use of Feelivate or your inability to use it; from anything it produces – plans, tasks, reports, emotion scores, guides, emails and chat replies; from your reliance on any of it; or from anything you do or do not do as a result. Feelivate is a free motivational tool, and you accept it on that basis.' },
+    { t: 'note', text: '**You use Feelivate at your own risk.** To the fullest extent permitted by law, we exclude all liability for any loss, damage, injury, cost or expense of any kind arising from your use of Feelivate or your inability to use it; from anything it produces – plans, tasks, reports, emotion scores, guides, emails and chat replies, in the preview or in your account; from your reliance on any of it; or from anything you do or do not do as a result. Feelivate is a free motivational tool, and you accept it on that basis.' },
     { t: 'p', text: 'The law does not allow us to exclude everything, and we do not try to. Nothing in these Terms limits or excludes our liability for fraud or fraudulent misrepresentation; for death or personal injury caused by our negligence; for breach of terms implied by the Consumer Rights Act 2015 (UK) or the Digital Content Directive (EU) 2019/770; for other statutory liabilities including breach of data protection laws; or for any liability which cannot be limited or excluded under the law of your country. Where the law does not allow an exclusion, our liability is limited to the fullest extent it does allow.' },
     { t: 'p', text: 'Subject to the above, and to the fullest extent permitted by law:' },
     { t: 'ul', items: [
@@ -181,6 +198,8 @@ const SECTIONS: LegalSection[] = [
   { id: 'changes', h: 'Changing these Terms', blocks: [
     { t: 'p', text: 'We may update these Terms. If a change is material, we will give you at least 30 days\' notice by email or in the app; tell you plainly what is changing; and let you reject it by closing your account before it takes effect, with your data exportable up to that point.' },
     { t: 'p', text: 'We will not treat continued use as agreement to a material change without giving you that notice and that choice first.' },
+    { t: 'h3', text: 'What changed on 21 December 2026' },
+    { t: 'p', text: 'This version adds the home-page preview, the one "your week is waiting" email, the Android app and its notifications, Google as the first sign-up option, and a rule against automated use of the preview. It takes nothing away from what you had.' },
   ] },
 
   { id: 'termination', h: 'Termination', blocks: [
@@ -219,7 +238,7 @@ export default function TermsPage() {
     <PageShell
       seo={{
         title: 'Terms of Service | Feelivate',
-        description: 'The terms that govern your use of Feelivate, the AI accountability partner by JUNE64.',
+        description: 'The terms that govern your use of Feelivate, the AI accountability partner by JUNE64 — on the website, in the home-page preview, and in the Android app.',
         path: '/terms',
       }}
     >

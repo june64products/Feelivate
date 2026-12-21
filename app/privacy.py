@@ -49,7 +49,11 @@ from .models import (
 # The date of the last material change to the Privacy Policy / Terms. Must
 # match POLICY_VERSION in frontend/src/pages/PrivacyPage.tsx. Changing it
 # asks every existing user to accept the new documents on their next sign-in.
-CONSENT_POLICY_VERSION = os.getenv("CONSENT_POLICY_VERSION", "2026-10-25")
+# 2026-12-21: the policy now covers trying the mentor before sign-up (guest
+# preview), the Meta Pixel (consent-gated) and cookieless page analytics, the
+# one "your week is waiting" email, and Android push notifications. Every
+# existing account is asked to accept the new version on its next sign-in.
+CONSENT_POLICY_VERSION = os.getenv("CONSENT_POLICY_VERSION", "2026-12-21")
 
 # Every consent here must be granted before the account can be used.
 # `explicit` marks the Art 9 consent, which the UI must present as its own

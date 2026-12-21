@@ -4,6 +4,7 @@ import HomePage from './pages/HomePage';
 import { BLOG_ADMIN_PATH } from './components/blog/adminPath';
 import { FeedbackProvider } from './components/feedback/FeedbackContext';
 import FeedbackLayer from './components/feedback/FeedbackLayer';
+import CookieBar from './components/legal/CookieBar';
 import { FEEDBACK_INBOX_PATH } from './components/feedback/inboxPath';
 import { useTheme } from './hooks/useTheme';
 
@@ -63,6 +64,8 @@ function App() {
       </Routes>
       </Suspense>
       <FeedbackLayer />
+      {/* Asked once, on any page: may the Meta Pixel run. Nothing else needs consent. */}
+      <CookieBar />
       </FeedbackProvider>
     </Router>
   );

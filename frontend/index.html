@@ -68,23 +68,35 @@
     ]
   }
   </script>
-  <!-- Meta Pixel Code -->
+  <!-- Meta Pixel. Loaded only after the visitor allows it in the cookie bar
+       (components/legal/CookieBar.tsx): it sets the _fbp cookie and reports the
+       visit to Meta, which under PECR / the ePrivacy rules needs consent first.
+       The choice is remembered in localStorage (feelivate_consent_ads) and the
+       pixel is loaded on later visits without asking again. No <noscript> image:
+       that would report the visit before anyone could answer. -->
 <script>
-!function(f,b,e,v,n,t,s)
-{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-n.queue=[];t=b.createElement(e);t.async=!0;
-t.src=v;s=b.getElementsByTagName(e)[0];
-s.parentNode.insertBefore(t,s)}(window, document,'script',
-'https://connect.facebook.net/en_US/fbevents.js');
-fbq('init', '2089045301797063');
-fbq('track', 'PageView');
+window.__fvPixel = {
+  id: '2089045301797063',
+  loaded: false,
+  load: function () {
+    if (this.loaded) return;
+    this.loaded = true;
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+    n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+    if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+    n.queue=[];t=b.createElement(e);t.async=!0;
+    t.src=v;s=b.getElementsByTagName(e)[0];
+    s.parentNode.insertBefore(t,s)}(window, document,'script',
+    'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', this.id);
+    fbq('track', 'PageView');
+  }
+};
+try {
+  if (localStorage.getItem('feelivate_consent_ads') === '1') window.__fvPixel.load();
+} catch (e) { /* storage blocked: ask again via the bar */ }
 </script>
-<noscript><img height="1" width="1" style="display:none"
-src="https://www.facebook.com/tr?id=2089045301797063&ev=PageView&noscript=1"
-/></noscript>
-<!-- End Meta Pixel Code -->
 </head>
 
 <body>
