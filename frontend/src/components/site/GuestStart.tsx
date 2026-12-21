@@ -24,20 +24,20 @@ const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
 /** Where a sign-up from this box lands: the sign-up form, with the plan waiting. */
 export const GUEST_SIGNUP_PATH = `${SIGNUP_PATH}&from=guest`;
 
-// Suggestions by audience. The ad's utm_content picks the set; everyone else
-// gets the mix. They are placeholders and chips only — never sent on their own.
-const AUDIENCE: Record<string, { placeholder: string; chips: string[] }> = {
-    default: {
-        placeholder: 'e.g. Run 5K without stopping by the end of January',
-        chips: ['Run 5K without stopping', 'Study 2 focused hours a day', 'Learn one song on guitar this month', 'Ship my side project', 'In bed by 11, every night'],
-    },
-    students: { placeholder: 'e.g. Finish the full syllabus before finals, 3 hours a day', chips: ['3 focused study hours a day', 'Finish the syllabus before finals', 'Stop cramming the night before', 'Solve 20 problems daily'] },
-    exam: { placeholder: 'e.g. Clear the prelims — 4 hours of revision every day', chips: ['4 hours of revision daily', 'One mock test every Sunday', 'Finish current affairs daily', 'Revise instead of starting new books'] },
-    pro: { placeholder: 'e.g. Learn SQL after work, 45 minutes a night', chips: ['45 minutes of learning after work', 'Finish the certification this month', 'Gym before office, 4 days a week', 'Stop working past 8pm'] },
-    fitness: { placeholder: 'e.g. Run 5K without stopping by the end of January', chips: ['Run 5K without stopping', 'Gym 4 days a week, no skipping', 'Lose 3 kg in a month, properly', '10,000 steps every day'] },
-    skills: { placeholder: 'e.g. Play one full song on guitar in 30 days', chips: ['One full song on guitar in a month', 'Speak basic Spanish in 8 weeks', 'Finish the Python course', 'Draw 20 minutes a day'] },
-    founders: { placeholder: 'e.g. Ship the MVP and talk to 10 users this month', chips: ['Talk to 10 users this month', 'Ship the MVP in 3 weeks', 'Post every day for 30 days', 'Two deep-work blocks a day'] },
-    habits: { placeholder: 'e.g. Wake at 6 and read 20 pages every morning', chips: ['Wake at 6, every day', 'Read 20 pages a morning', 'No phone for the first hour', 'Meditate 10 minutes daily'] },
+// The placeholder example by audience; the ad's utm_content picks it, everyone
+// else gets the default. Only a placeholder: the suggestion chips that used to
+// sit under the box were removed on 22 Dec 2026 — people tapped one, the box
+// filled behind them, and it looked like nothing had happened. One box, one
+// button, nothing else to tap.
+const AUDIENCE: Record<string, { placeholder: string }> = {
+    default: { placeholder: 'e.g. Run 5K without stopping by the end of January' },
+    students: { placeholder: 'e.g. Finish the full syllabus before finals, 3 hours a day' },
+    exam: { placeholder: 'e.g. Clear the prelims — 4 hours of revision every day' },
+    pro: { placeholder: 'e.g. Learn SQL after work, 45 minutes a night' },
+    fitness: { placeholder: 'e.g. Run 5K without stopping by the end of January' },
+    skills: { placeholder: 'e.g. Play one full song on guitar in 30 days' },
+    founders: { placeholder: 'e.g. Ship the MVP and talk to 10 users this month' },
+    habits: { placeholder: 'e.g. Wake at 6 and read 20 pages every morning' },
 };
 
 type Stage = 'idle' | 'thinking' | 'questions' | 'chat' | 'plan' | 'limit';
@@ -296,23 +296,8 @@ export default function GuestStart() {
                         onFocus={(e) => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; }}
                         onBlur={(e) => { e.currentTarget.style.borderColor = 'var(--border-medium)'; }}
                     />
-                    <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', margin: '10px -2px 14px', padding: '2px', scrollbarWidth: 'none' }}>
-                        {audience.chips.map((c) => (
-                            <button
-                                key={c}
-                                type="button"
-                                onClick={() => setGoal(c)}
-                                style={{
-                                    flexShrink: 0, border: '1px solid var(--border-medium)', background: 'transparent', color: 'var(--text-secondary)',
-                                    borderRadius: '100px', padding: '7px 12px', fontSize: '12.5px', fontWeight: 600, fontFamily: satoshi, cursor: 'pointer', whiteSpace: 'nowrap',
-                                }}
-                            >
-                                {c}
-                            </button>
-                        ))}
-                    </div>
-                    {error && <p style={{ ...fine, color: '#dc2626', marginBottom: '10px' }}>{error}</p>}
-                    <button type="button" onClick={startGoal} disabled={!goal.trim() || busy} style={{ ...primaryBtn, opacity: goal.trim() ? 1 : 0.55, cursor: goal.trim() ? 'pointer' : 'not-allowed' }}>
+                    {error && <p style={{ ...fine, color: '#dc2626', margin: '10px 0' }}>{error}</p>}
+                    <button type="button" onClick={startGoal} disabled={!goal.trim() || busy} style={{ ...primaryBtn, marginTop: '12px', opacity: goal.trim() ? 1 : 0.55, cursor: goal.trim() ? 'pointer' : 'not-allowed' }}>
                         Build my week free <ArrowRight size={15} />
                     </button>
                     <p style={{ ...fine, marginTop: '10px' }}>
