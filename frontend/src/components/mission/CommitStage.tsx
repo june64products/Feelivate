@@ -10,13 +10,16 @@ interface CommitStageProps {
     onRequestChange: (feedback: string) => void;
     /** Opens the mentor drawer so the tweak conversation happens there. */
     onOpenMentor: () => void;
+    /** Drafted on the home page before sign-up and just claimed — see PlanCard. */
+    spotlight?: boolean;
+    onSpotlightDismiss?: () => void;
 }
 
 /**
  * The plan, center stage — not buried in a chat bubble. PlanCard is mounted
  * unchanged, so approve/tweak/stale-plan dialogs all behave exactly as before.
  */
-export function CommitStage({ plan, isFirstPlan, onApprove, onRequestChange, onOpenMentor }: CommitStageProps) {
+export function CommitStage({ plan, isFirstPlan, onApprove, onRequestChange, onOpenMentor, spotlight = false, onSpotlightDismiss }: CommitStageProps) {
     return (
         <motion.div
             initial={{ opacity: 0, y: 26 }}
@@ -35,7 +38,7 @@ export function CommitStage({ plan, isFirstPlan, onApprove, onRequestChange, onO
                         margin: '0 0 8px', fontFamily: satoshi,
                     }}
                 >
-                    Week {plan?.week_number ?? 1} · ready to commit
+                    {spotlight ? 'Welcome — your week came with you' : `Week ${plan?.week_number ?? 1} · ready to commit`}
                 </motion.p>
                 <motion.h2
                     initial={{ opacity: 0, y: 8 }}
@@ -57,7 +60,9 @@ export function CommitStage({ plan, isFirstPlan, onApprove, onRequestChange, onO
                         fontFamily: satoshi,
                     }}
                 >
-                    Read it. Tweak it. Then commit — no renegotiation mid-week.{' '}
+                    {spotlight
+                        ? 'Your goal, your answers and this draft are all saved. Read it, then commit — no renegotiation mid-week. '
+                        : 'Read it. Tweak it. Then commit — no renegotiation mid-week. '}
                     <button
                         onClick={onOpenMentor}
                         style={{
@@ -66,7 +71,7 @@ export function CommitStage({ plan, isFirstPlan, onApprove, onRequestChange, onO
                             textDecoration: 'underline',
                         }}
                     >
-                        Ask about it
+                        {spotlight ? 'Open the chat' : 'Ask about it'}
                     </button>
                 </motion.p>
             </div>
@@ -77,6 +82,8 @@ export function CommitStage({ plan, isFirstPlan, onApprove, onRequestChange, onO
                 onRequestChange={onRequestChange}
                 isApproved={false}
                 isFirstPlan={isFirstPlan}
+                spotlight={spotlight}
+                onSpotlightDismiss={onSpotlightDismiss}
             />
         </motion.div>
     );

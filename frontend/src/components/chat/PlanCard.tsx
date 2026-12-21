@@ -40,9 +40,17 @@ interface PlanCardProps {
     isApproved: boolean;
     /** First plan of the session — it may start short on purpose (see Week 0). */
     isFirstPlan?: boolean;
+    /**
+     * The plan was drafted on the home page before the account existed and has
+     * just landed here (lib/guest.ts). The tutorial is skipped for it, so the
+     * two buttons explain themselves once: a callout with an arrow, and a
+     * pulse on the buttons, until one of them is pressed.
+     */
+    spotlight?: boolean;
+    onSpotlightDismiss?: () => void;
 }
 
-export default function PlanCard({ plan, onApprove, onRequestChange, isApproved, isFirstPlan = false }: PlanCardProps) {
+export default function PlanCard({ plan, onApprove, onRequestChange, isApproved, isFirstPlan = false, spotlight = false, onSpotlightDismiss }: PlanCardProps) {
     const [isCollapsed, setIsCollapsed] = useState(false);
     const [approveAnimation, setApproveAnimation] = useState(false);
     const [showConfirm, setShowConfirm] = useState(false);
@@ -316,17 +324,61 @@ export default function PlanCard({ plan, onApprove, onRequestChange, isApproved,
                 <StartDatePicker isFirstPlan={isFirstPlan} value={startDate} onChange={setStartDate} />
             )}
 
+            {/* What the two buttons do — shown once, for a plan that arrived
+                from the home page without the tutorial. */}
+            {spotlight && (
+                <motion.div
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.5, duration: 0.4 }}
+                    style={{ padding: '14px 24px 0', borderTop: '1px solid var(--border-subtle)' }}
+                >
+                    <div style={{
+                        position: 'relative', borderRadius: '12px', padding: '12px 14px',
+                        background: 'rgba(217,119,87,0.10)', border: '1px solid rgba(217,119,87,0.35)',
+                        fontFamily: satoshi, fontSize: '13px', lineHeight: 1.55, color: 'var(--text-primary)',
+                    }}>
+                        <div style={{ fontSize: '10px', fontWeight: 800, letterSpacing: '0.12em', textTransform: 'uppercase', color: 'var(--accent-warm)', marginBottom: '6px' }}>
+                            Your week, from the chat you just had
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                            <ArrowRight size={13} style={{ marginTop: '3px', flexShrink: 0, color: 'var(--accent-warm)' }} />
+                            <span><strong>Let's go</strong> locks the week: one task a day, no changes until Sunday.</span>
+                        </div>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', marginTop: '4px' }}>
+                            <ArrowRight size={13} style={{ marginTop: '3px', flexShrink: 0, color: 'var(--accent-warm)' }} />
+                            <span><strong>Tweak</strong> changes anything first — say it in one line.</span>
+                        </div>
+                        {/* The arrow down to the buttons */}
+                        <div aria-hidden className="fv-spot-tip" style={{
+                            position: 'absolute', left: '28px', bottom: '-9px', width: '16px', height: '16px',
+                            borderRight: '1px solid rgba(217,119,87,0.35)', borderBottom: '1px solid rgba(217,119,87,0.35)',
+                            transform: 'rotate(45deg)',
+                        }} />
+                    </div>
+                    <style>{`
+                        @keyframes fv-spot { 0% { box-shadow: 0 0 0 0 rgba(217,119,87,0.55); } 70% { box-shadow: 0 0 0 10px rgba(217,119,87,0); } 100% { box-shadow: 0 0 0 0 rgba(217,119,87,0); } }
+                        .fv-spot { animation: fv-spot 1.6s ease-out infinite; }
+                        /* The callout is a 10% accent wash over the card; the pointer is that wash, flattened, per theme. */
+                        .fv-spot-tip { background: #fae8e0; }
+                        [data-theme="dark"] .fv-spot-tip { background: #312622; }
+                        @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .fv-spot-tip { background: #312622; } }
+                    `}</style>
+                </motion.div>
+            )}
+
             {/* Actions — Swiss pill buttons */}
             <div data-tour="plan-actions" style={{
-                padding: '12px 24px 20px',
-                borderTop: '1px solid var(--border-subtle)',
+                padding: spotlight ? '18px 24px 20px' : '12px 24px 20px',
+                borderTop: spotlight ? 'none' : '1px solid var(--border-subtle)',
                 display: 'flex',
                 flexDirection: isMobile ? 'column' : 'row',
                 gap: '10px',
             }}>
                 <button
                     data-tour="lets-go"
-                    onClick={() => setShowConfirm(true)}
+                    className={spotlight ? 'fv-spot' : undefined}
+                    onClick={() => { onSpotlightDismiss?.(); setShowConfirm(true); }}
                     style={{
                         flex: 1,
                         display: 'flex',
@@ -354,7 +406,8 @@ export default function PlanCard({ plan, onApprove, onRequestChange, isApproved,
                 </button>
                 <button
                     data-tour="tweak"
-                    onClick={() => setTweakOpen(o => !o)}
+                    className={spotlight ? 'fv-spot' : undefined}
+                    onClick={() => { onSpotlightDismiss?.(); setTweakOpen(o => !o); }}
                     style={{
                         padding: '12px 20px',
                         borderRadius: '100px',

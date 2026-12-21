@@ -87,6 +87,9 @@ LIMITERS: Dict[str, SlidingWindowLimiter] = {
     "login": SlidingWindowLimiter(_int_env("RL_LOGIN_MAX", 10), _int_env("RL_LOGIN_WINDOW", 900)),
     # 5 new accounts per IP per hour
     "signup": SlidingWindowLimiter(_int_env("RL_SIGNUP_MAX", 5), _int_env("RL_SIGNUP_WINDOW", 3600)),
+    # 12 landing-page guest starts per IP per hour — the daily plan quota is
+    # enforced in the database; this only stops a script hammering the endpoint
+    "guest_start": SlidingWindowLimiter(_int_env("RL_GUEST_START_MAX", 12), _int_env("RL_GUEST_START_WINDOW", 3600)),
     # 5 OTP sends per identity per hour — each one costs an email
     "otp_send": SlidingWindowLimiter(_int_env("RL_OTP_SEND_MAX", 5), _int_env("RL_OTP_SEND_WINDOW", 3600)),
     # 6 OTP verification attempts per identity per hour (6-digit code)

@@ -545,6 +545,10 @@ def delete_user_data(db: DBSession, user: User) -> Dict[str, Any]:
 # Policy must state the same number that is configured here.
 INACTIVE_ACCOUNT_RETENTION_DAYS = int(os.getenv("INACTIVE_ACCOUNT_RETENTION_DAYS", "0"))
 
+# Days an unclaimed landing-page guest (users.is_guest = 1) is kept before the
+# sweep erases it. Long enough to sign up the next day and still find the plan.
+GUEST_RETENTION_DAYS = int(os.getenv("GUEST_RETENTION_DAYS", "7"))
+
 
 def run_retention_sweep(db: DBSession) -> Dict[str, int]:
     """Purge data that has outlived its purpose.
@@ -589,6 +593,19 @@ def run_retention_sweep(db: DBSession) -> Dict[str, int]:
         results["inactive_accounts_deleted"] = len(stale_users)
     else:
         results["inactive_accounts_deleted"] = 0
+
+    # Landing-page guests who never created an account. Their one goal and
+    # draft plan have no owner to serve, so they are erased after a week —
+    # the same full erasure a real account gets, minus the person asking.
+    guest_cutoff = now - timedelta(days=GUEST_RETENTION_DAYS)
+    stale_guests = (
+        db.query(User)
+        .filter(User.is_guest == 1, User.created_at < guest_cutoff)
+        .all()
+    )
+    for g in stale_guests:
+        delete_user_data(db, g)
+    results["unclaimed_guests_deleted"] = len(stale_guests)
 
     if any(results.values()):
         logger.info(f"[Retention] sweep complete: {results}")

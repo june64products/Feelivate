@@ -1,9 +1,10 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Mail, Lock, User as UserIcon, ArrowRight, Loader2, X } from 'lucide-react';
+import { Mail, Lock, User as UserIcon, ArrowRight, Loader2, X, CalendarCheck } from 'lucide-react';
 import { login, signup, getGoogleLoginUrl, getConsentCatalogue, type ConsentItem } from '../api';
-import { startOnboarding, markDemoAccount } from '../lib/onboarding';
+import { startOnboarding, completeOnboarding, markDemoAccount } from '../lib/onboarding';
+import { readGuest, claimHandoff } from '../lib/guest';
 import { track } from '../lib/track';
 import BrandNav from '../components/site/BrandNav';
 import SiteFooter from '../components/site/SiteFooter';
@@ -98,6 +99,13 @@ export default function LoginPage() {
   const [isLogin, setIsLogin] = useState(() => !(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'signup'));
   // "Start free" in the nav changes only the query while this page is open, so follow it.
   useEffect(() => { setIsLogin(new URLSearchParams(search).get('mode') !== 'signup'); }, [search]);
+  // Arrived from the home page with a draft plan waiting (lib/guest.ts). The
+  // page says so, and the account that gets created claims that plan.
+  const fromGuest = new URLSearchParams(search).get('from') === 'guest';
+  const handoff = useMemo(() => (fromGuest ? readGuest() : null), [fromGuest]);
+  const hasHandoff = !!(handoff && handoff.sessionId);
+  const handoffGoal = (handoff?.goal || '').trim();
+  const handoffGoalShort = handoffGoal.length > 70 ? `${handoffGoal.slice(0, 67).trimEnd()}…` : handoffGoal;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [showGooglePopup, setShowGooglePopup] = useState(false);
@@ -160,15 +168,22 @@ export default function LoginPage() {
         localStorage.setItem('user_name', res.name || res.full_name || formData.email.split('@')[0]);
         // Demo accounts replay the walkthrough on every login (see lib/onboarding).
         markDemoAccount(res.user_id, formData.email);
-        track('login', { method: 'email' });
+        // A plan drafted on the home page before signing in comes along too.
+        const claimed = await claimHandoff(res.user_id);
+        track('login', { method: 'email', ...(claimed ? { from: 'guest' } : {}) });
         navigate('/app');
       } else {
         const res = await signup({ email: formData.email, password: formData.password, name: formData.name, consents });
         localStorage.setItem('user_id', res.user_id);
         localStorage.setItem('user_name', formData.name || res.name || formData.email.split('@')[0]);
-        // Brand-new account → queue the first-time walkthrough (runs once on /app).
-        startOnboarding(res.user_id);
-        track('signup', { method: 'email' });
+        // A plan drafted on the home page moves into this account and becomes
+        // the active session; the walkthrough is skipped — the plan itself is
+        // the first screen. Otherwise: brand-new account → queue the first-time
+        // walkthrough (runs once on /app), exactly as before.
+        const claimed = await claimHandoff(res.user_id);
+        if (claimed) completeOnboarding(res.user_id);
+        else startOnboarding(res.user_id);
+        track('signup', { method: 'email', ...(claimed ? { from: 'guest' } : {}) });
         navigate('/app');
       }
     } catch (err: any) {
@@ -195,6 +210,35 @@ export default function LoginPage() {
 
   const clashDisplay = "'Clash Display', 'Inter', system-ui, sans-serif";
   const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
+
+  // Google first when creating an account — one tap, no password to invent —
+  // and after the form when signing in, where most people reach for email.
+  const googleButton = (
+    <button
+      type="button" onClick={handleGoogleLogin}
+      style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+        background: 'var(--card-bg)', color: 'var(--text-primary)',
+        border: '1px solid var(--border-medium)',
+        padding: '14px', borderRadius: '4px',
+        fontSize: '14px', fontWeight: 600, cursor: 'pointer',
+        transition: 'background 180ms ease, border-color 180ms ease',
+        fontFamily: satoshi,
+      }}
+      onMouseEnter={e => { e.currentTarget.style.background = 'var(--glass-hover)'; e.currentTarget.style.borderColor = 'var(--border-focus)'; }}
+      onMouseLeave={e => { e.currentTarget.style.background = 'var(--card-bg)'; e.currentTarget.style.borderColor = 'var(--border-medium)'; }}
+    >
+      <GoogleIcon />
+      Continue with Google
+    </button>
+  );
+  const divider = (
+    <div style={{ display: 'flex', alignItems: 'center', gap: '14px', margin: '4px 0' }}>
+      <div style={{ flex: 1, height: '1px', background: 'var(--border-medium)' }} />
+      <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700, fontFamily: satoshi, letterSpacing: '0.1em' }}>OR</span>
+      <div style={{ flex: 1, height: '1px', background: 'var(--border-medium)' }} />
+    </div>
+  );
 
   return (
     <div style={{
@@ -245,7 +289,7 @@ export default function LoginPage() {
                     fontFamily: clashDisplay,
                   }}
                 >
-                  {isLogin ? 'Welcome back' : 'Create your free account'}
+                  {isLogin ? 'Welcome back' : hasHandoff ? 'Your week is ready.' : 'Create your free account'}
                 </motion.h1>
               </AnimatePresence>
               <AnimatePresence mode="wait">
@@ -261,10 +305,27 @@ export default function LoginPage() {
                   }}
                 >
                   {isLogin
-                    ? 'Your accountability partner is waiting. Pick up where you left off.'
-                    : 'Free in early access, no credit card. Your first weekly plan is one chat away.'}
+                    ? (hasHandoff
+                      ? 'Sign in and the week you just built moves into your account.'
+                      : 'Your accountability partner is waiting. Pick up where you left off.')
+                    : (hasHandoff
+                      ? 'Create a free account to see all seven days and lock the week. Everything you told your partner comes with you.'
+                      : 'Free in early access, no credit card. Your first weekly plan is one chat away.')}
                 </motion.p>
               </AnimatePresence>
+              {/* The plan that is waiting, named, so the page is obviously the same journey. */}
+              {hasHandoff && (
+                <div style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '8px', marginTop: '14px', maxWidth: '100%',
+                  padding: '8px 12px', borderRadius: '100px', border: '1px solid var(--border-medium)', background: 'var(--card-bg)',
+                  fontSize: '12.5px', fontWeight: 600, color: 'var(--text-primary)', fontFamily: satoshi,
+                }}>
+                  <CalendarCheck size={14} style={{ color: 'var(--accent-warm)', flexShrink: 0 }} />
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {handoff?.planTheme ? `Week 1 · ${handoff.planTheme}` : handoffGoalShort || 'Your draft plan is saved'}
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Error */}
@@ -286,6 +347,14 @@ export default function LoginPage() {
 
             {/* Form */}
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+
+              {/* Creating an account: Google first, email below it. */}
+              {!isLogin && (
+                <>
+                  {googleButton}
+                  {divider}
+                </>
+              )}
 
               {/* Name field (signup only) */}
               <AnimatePresence initial={false}>
@@ -459,31 +528,13 @@ export default function LoginPage() {
                 }
               </button>
 
-              {/* Divider */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '14px', margin: '4px 0' }}>
-                <div style={{ flex: 1, height: '1px', background: 'var(--border-medium)' }} />
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700, fontFamily: satoshi, letterSpacing: '0.1em' }}>OR</span>
-                <div style={{ flex: 1, height: '1px', background: 'var(--border-medium)' }} />
-              </div>
-
-              {/* Google */}
-              <button
-                type="button" onClick={handleGoogleLogin}
-                style={{
-                  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
-                  background: 'var(--card-bg)', color: 'var(--text-primary)',
-                  border: '1px solid var(--border-medium)',
-                  padding: '14px', borderRadius: '4px',
-                  fontSize: '14px', fontWeight: 600, cursor: 'pointer',
-                  transition: 'background 180ms ease, border-color 180ms ease',
-                  fontFamily: satoshi,
-                }}
-                onMouseEnter={e => { e.currentTarget.style.background = 'var(--glass-hover)'; e.currentTarget.style.borderColor = 'var(--border-focus)'; }}
-                onMouseLeave={e => { e.currentTarget.style.background = 'var(--card-bg)'; e.currentTarget.style.borderColor = 'var(--border-medium)'; }}
-              >
-                <GoogleIcon />
-                Continue with Google
-              </button>
+              {/* Signing in: email first, Google after. */}
+              {isLogin && (
+                <>
+                  {divider}
+                  {googleButton}
+                </>
+              )}
             </form>
 
             {/* Toggle Login / Signup */}

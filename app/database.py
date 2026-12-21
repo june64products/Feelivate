@@ -158,6 +158,9 @@ def init_db():
                 # ── NEW: automatic streak insurance (earned model) + recovery flow ──
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS shield_stock INTEGER DEFAULT 1;",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS shield_run_milestone INTEGER DEFAULT 0;",
+                # ── try-before-signup guests ──
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS is_guest INTEGER DEFAULT 0;",
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS guest_ip VARCHAR;",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_recovery_email_date VARCHAR;",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_review_email_key VARCHAR;",
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS email_copy_recent TEXT;",
@@ -230,6 +233,8 @@ def init_db():
                 "ALTER TABLE users ADD COLUMN last_streak_reminder_date VARCHAR;",
                 "ALTER TABLE users ADD COLUMN shield_stock INTEGER DEFAULT 1;",
                 "ALTER TABLE users ADD COLUMN shield_run_milestone INTEGER DEFAULT 0;",
+                "ALTER TABLE users ADD COLUMN is_guest INTEGER DEFAULT 0;",
+                "ALTER TABLE users ADD COLUMN guest_ip VARCHAR;",
                 "ALTER TABLE users ADD COLUMN last_recovery_email_date VARCHAR;",
                 "ALTER TABLE users ADD COLUMN last_review_email_key VARCHAR;",
                 "ALTER TABLE users ADD COLUMN email_copy_recent TEXT;",

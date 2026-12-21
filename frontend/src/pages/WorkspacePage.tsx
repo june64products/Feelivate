@@ -44,6 +44,7 @@ import GuidedDemo, { type DemoHandles } from '../components/demo/GuidedDemo';
 import { useFeedback } from '../components/feedback/FeedbackContext';
 import { DEMO_PLAN, DEMO_EMOTION } from '../components/demo/demoScript';
 import { isDemoQueued, startDemo, completeDemo } from '../lib/onboarding';
+import { peekHandoff, clearHandoff } from '../lib/guest';
 import { track } from '../lib/track';
 
 
@@ -56,6 +57,15 @@ export default function WorkspacePage() {
     const [activeSessionId, setActiveSessionId] = useState<string | null>(
         localStorage.getItem('active_session_id')
     );
+    // A plan drafted on the home page before sign-up, just claimed into this
+    // account (lib/guest.ts): the tutorial is skipped, so the plan card
+    // explains its two buttons once. Kept until one of them is pressed, so a
+    // reload in between shows it again.
+    const [handoffSpotlight, setHandoffSpotlight] = useState<boolean>(() => !!peekHandoff(localStorage.getItem('user_id')));
+    const dismissHandoffSpotlight = () => {
+        setHandoffSpotlight(false);
+        clearHandoff(userId);
+    };
     const [messages, setMessages] = useState<any[]>([]);
     const [activePlan, setActivePlan] = useState<any | null>(null);
     const [planHistory, setPlanHistory] = useState<any[]>([]);
@@ -1047,6 +1057,8 @@ export default function WorkspacePage() {
                                         onApprove={demoMode ? () => demoHandles.setPlanApproved(true) : handleApprovePlan}
                                         onRequestChange={demoMode ? () => { } : handleRequestPlanChange}
                                         onOpenMentor={() => setMentorOpen(true)}
+                                        spotlight={handoffSpotlight && !demoMode}
+                                        onSpotlightDismiss={dismissHandoffSpotlight}
                                     />
                                 </motion.div>
                             ) : uiIsPlanApproved ? (

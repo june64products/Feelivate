@@ -178,6 +178,90 @@ export const approvePlan = async (
 };
 
 // ============================================================
+// TRY BEFORE SIGNUP (landing page — see lib/guest.ts)
+// ============================================================
+
+/** The daily per-device quota is used up: the way forward is an account. */
+export class GuestLimitError extends Error {
+    code = 'guest_limit' as const;
+}
+
+export interface GuestStartResult {
+    user_id: string;
+    access_token: string;
+    remaining_today: number;
+}
+
+/** A temporary guest for one landing-page plan. Counts against 3 per device per day. */
+export const guestStart = async (): Promise<GuestStartResult> => {
+    const response = await fetch(`${API_BASE_URL}/guest/start`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ timezone: getClientTimezone() }),
+    });
+    if (response.status === 429) {
+        const err = await response.json().catch(() => ({}));
+        const detail = err.detail;
+        throw new GuestLimitError(
+            (detail && typeof detail === 'object' ? detail.message : detail)
+            || "You've built three free plans from this device today. Create a free account to keep going.",
+        );
+    }
+    if (!response.ok) throw new Error('Could not reach your accountability partner. Please try again.');
+    return response.json();
+};
+
+/**
+ * The same /chat the app uses, with the guest's own token. A plain fetch on
+ * purpose: a guest's 401 must never log a real user out of another tab.
+ */
+export const guestChat = async (
+    token: string,
+    userId: string,
+    message: string,
+    sessionId: string | null,
+): Promise<ChatResponse> => {
+    const response = await fetch(`${API_BASE_URL}/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ message, session_id: sessionId, user_id: userId, timezone: getClientTimezone() }),
+    });
+    if (response.status === 401) throw new Error('That preview expired. Type your goal again to rebuild it.');
+    if (!response.ok) throw new Error('Could not reach your accountability partner. Please try again.');
+    return response.json();
+};
+
+/** Restore a guest's thread and draft after a reload or a trip to the sign-up page. */
+export const guestSessionDetail = async (token: string, sessionId: string): Promise<{
+    phase: string;
+    plan: any | null;
+    messages: { role: string; content: string }[];
+}> => {
+    const response = await fetch(`${API_BASE_URL}/sessions/detail/${sessionId}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error(String(response.status));
+    return response.json();
+};
+
+/** Move the guest's goal, chat and draft plan into the signed-in account. */
+export const claimGuest = async (guestToken: string): Promise<{
+    claimed: boolean;
+    session_ids: string[];
+    active_session_id: string | null;
+}> => {
+    const response = await secureFetch(`${API_BASE_URL}/guest/claim`, {
+        method: 'POST',
+        body: JSON.stringify({ guest_token: guestToken }),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.detail || 'Could not bring your plan across.');
+    }
+    return response.json();
+};
+
+// ============================================================
 // AUTH
 // ============================================================
 

@@ -26,6 +26,7 @@ from .database import engine, SessionLocal, init_db, get_db
 from .models import (
     User, Session, ChatMessage, RoadmapTask, EmotionalState,
     DailyCheckin, UserStreak, VoiceJournal, WeeklyReport, TaskHowTo,
+    Feedback, UserConsent,
 )
 from .calendar_service import calendar_service
 from .google_login import google_login_service
@@ -227,6 +228,14 @@ async def get_consented_user(
     defaults at import time: a dependency must exist before the first endpoint
     that references it.
     """
+    # A landing-page guest (POST /guest/start) has no account yet, so there is
+    # nothing to hold consent against. The landing page states, under the goal
+    # box, what the answers are used for and links the Terms and Privacy
+    # Policy; the full consent is collected the moment the guest signs up,
+    # before the plan is claimed. Nothing is written to the consent ledger for
+    # a guest — a row would claim a decision that was never explicitly made.
+    if getattr(current_user, "is_guest", 0):
+        return current_user
     outstanding = missing_consents(db, current_user.id)
     if outstanding:
         raise HTTPException(
@@ -488,6 +497,16 @@ class SignupRequest(BaseModel):
     # OPTIONAL_CONSENTS, e.g. {"terms_privacy_age": true, "sensitive_data": true}.
     # Every required key must be true.
     consents: Optional[Dict[str, bool]] = None
+
+
+class GuestStartRequest(BaseModel):
+    """Landing-page visitor about to type a goal — see POST /guest/start."""
+    timezone: Optional[str] = "UTC"
+
+
+class GuestClaimRequest(BaseModel):
+    """The guest token the landing page held, sent by the account that now owns it."""
+    guest_token: str
 
 
 class ConsentRequest(BaseModel):
@@ -1994,6 +2013,125 @@ async def transcribe_audio(
         logger.error(f"[Transcribe] failed: {e}")
         raise HTTPException(status_code=500, detail="Transcription failed. Please try again.")
 
+
+
+# ============================================================
+# TRY BEFORE SIGNUP (landing page)
+# ============================================================
+#
+# A visitor types a goal on the home page and gets the real mentor: the real
+# questions, a real plan — before an account exists. That needs a user row for
+# the session to hang off and a token for /chat, so /guest/start creates a
+# temporary account marked is_guest = 1. The plan preview shows the theme and
+# two days; creating an account (email or Google) calls /guest/claim, which
+# moves the guest's sessions to the new account and deletes the guest row.
+#
+# Quota: at most GUEST_PLANS_PER_DAY guest accounts per client IP in 24 hours
+# — "three free plans a day per device", as decided — since each guest start
+# is one plan. Unclaimed guests are erased by the retention sweep.
+
+GUEST_PLANS_PER_DAY = int(os.getenv("GUEST_PLANS_PER_DAY", "3"))
+GUEST_TOKEN_HOURS = int(os.getenv("GUEST_TOKEN_HOURS", "24"))
+GUEST_EMAIL_DOMAIN = "guest.feelivate.local"   # not routable: a guest never receives email
+
+
+@app.post("/guest/start", tags=["auth"])
+async def guest_start(req: GuestStartRequest, request: Request, db: DBSession = Depends(get_db)):
+    """Create a temporary guest and return a short-lived token for /chat."""
+    from datetime import datetime as _dt, timedelta as _td
+
+    _enforce_rate_limit("guest_start", request)
+    ip = client_ip(request)
+
+    since = _dt.utcnow() - _td(hours=24)
+    used = (
+        db.query(User)
+        .filter(User.is_guest == 1, User.guest_ip == ip, User.created_at >= since)
+        .count()
+    )
+    if used >= GUEST_PLANS_PER_DAY:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "error": "guest_limit",
+                "message": (
+                    f"You've built {GUEST_PLANS_PER_DAY} free plans from this device today. "
+                    "Create a free account to keep going — it takes twenty seconds and your plan is saved."
+                ),
+            },
+        )
+
+    guest_id = str(uuid.uuid4())
+    guest = User(
+        id=guest_id,
+        email=f"guest-{guest_id}@{GUEST_EMAIL_DOMAIN}",
+        # Unusable: a guest signs in with the token below and nothing else.
+        password=get_password_hash(secrets.token_urlsafe(32)),
+        name=None,
+        is_guest=1,
+        guest_ip=ip,
+        preferred_notification_timezone=(req.timezone or "UTC")[:64],
+    )
+    db.add(guest)
+    db.commit()
+
+    token = create_access_token(data={"sub": guest_id, "guest": True}, expires_delta=_td(hours=GUEST_TOKEN_HOURS))
+    logger.info(f"[Guest] started | used_today={used + 1}/{GUEST_PLANS_PER_DAY}")
+    return {
+        "user_id": guest_id,
+        "access_token": token,
+        "token_type": "bearer",
+        "remaining_today": max(0, GUEST_PLANS_PER_DAY - used - 1),
+    }
+
+
+@app.post("/guest/claim", tags=["auth"])
+async def guest_claim(
+    req: GuestClaimRequest,
+    db: DBSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Move a landing-page guest's goal, chat and draft plan into the caller's account."""
+    if getattr(current_user, "is_guest", 0):
+        raise HTTPException(status_code=403, detail="Create an account to claim a plan.")
+
+    payload = decode_access_token(req.guest_token)
+    guest_id = (payload or {}).get("sub")
+    if not guest_id or not (payload or {}).get("guest"):
+        raise HTTPException(status_code=400, detail="That preview has expired. Build the plan again from your account — it takes a minute.")
+
+    guest = db.query(User).filter(User.id == guest_id, User.is_guest == 1).first()
+    if not guest:
+        # Already claimed (a double submit, or the same preview in two tabs) or swept.
+        raise HTTPException(status_code=404, detail="That preview was already claimed or has expired.")
+
+    session_ids = [row.id for row in db.query(Session.id).filter(Session.user_id == guest_id).order_by(Session.created_at.asc()).all()]
+
+    # Sessions carry the chat, the draft plan and the goal with them; the few
+    # user-keyed tables a guest could have touched follow. Consent rows are
+    # never written for a guest, but the delete keeps the FK path clean.
+    db.query(Session).filter(Session.user_id == guest_id).update({Session.user_id: current_user.id}, synchronize_session=False)
+    for model in (EmotionalState, Feedback, DailyCheckin, VoiceJournal, WeeklyReport):
+        db.query(model).filter(model.user_id == guest_id).update({model.user_id: current_user.id}, synchronize_session=False)
+    for model in (UserStreak, UserConsent):
+        db.query(model).filter(model.user_id == guest_id).delete(synchronize_session=False)
+    db.query(User).filter(User.id == guest_id).delete(synchronize_session=False)
+    db.commit()
+
+    # Long-term memories were embedded under the guest id; the chat history,
+    # which is what the mentor actually re-reads, has moved with the session.
+    try:
+        from .vector_store import vector_store
+        vector_store.delete_user_memories(guest_id)
+    except Exception as e:
+        logger.debug(f"[Guest] memory cleanup skipped: {e}")
+
+    logger.info(f"[Guest] claimed | sessions={len(session_ids)}")
+    return {
+        "claimed": True,
+        "session_ids": session_ids,
+        "active_session_id": session_ids[-1] if session_ids else None,
+    }
 
 
 @app.post("/signup", tags=["auth"])

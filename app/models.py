@@ -53,6 +53,13 @@ class User(Base):
     # repeats within two weeks and no hook is used two mornings running.
     email_copy_recent = Column(Text, nullable=True)
 
+    # Try-before-signup. A visitor who types a goal on the landing page gets a
+    # temporary account so the real mentor builds a real plan; creating an
+    # account claims it (the sessions move across and this row is deleted).
+    # Guests never receive email, and unclaimed ones are swept after a week.
+    is_guest = Column(Integer, default=0)       # 1 = landing-page guest
+    guest_ip = Column(String, nullable=True)    # for the per-device daily quota
+
 class UserConsent(Base):
     """
     Append-only consent ledger.

@@ -3,7 +3,8 @@ import { useSearchParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Loader2, X } from 'lucide-react';
 import { googleLoginCallback, API_BASE_URL } from '../api';
-import { startOnboarding } from '../lib/onboarding';
+import { startOnboarding, completeOnboarding } from '../lib/onboarding';
+import { claimHandoff } from '../lib/guest';
 import { track } from '../lib/track';
 
 const clash = "'Clash Display', 'Inter', system-ui, sans-serif";
@@ -47,11 +48,16 @@ const GoogleCallbackPage: React.FC = () => {
         }
 
         googleLoginCallback(code)
-            .then((res) => {
+            .then(async (res) => {
                 localStorage.setItem('user_id', res.user_id);
                 localStorage.setItem('user_name', res.name || 'there');
-                if (res.is_new_user) startOnboarding(res.user_id);
-                track(res.is_new_user ? 'signup' : 'login', { method: 'google' });
+                // A plan drafted on the home page moves into this account and
+                // is the first screen; the walkthrough is skipped for it. With
+                // nothing to claim, a new account gets the walkthrough as before.
+                const claimed = await claimHandoff(res.user_id);
+                if (claimed) completeOnboarding(res.user_id);
+                else if (res.is_new_user) startOnboarding(res.user_id);
+                track(res.is_new_user ? 'signup' : 'login', { method: 'google', ...(claimed ? { from: 'guest' } : {}) });
                 navigate('/app', { replace: true });
             })
             .catch((err) => {

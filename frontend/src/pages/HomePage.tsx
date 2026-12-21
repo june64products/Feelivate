@@ -6,12 +6,13 @@ import BrandNav, { SIGNUP_PATH } from '../components/site/BrandNav';
 import SiteFooter from '../components/site/SiteFooter';
 import Testimonials from '../components/site/Testimonials';
 import Clip from '../components/site/Clip';
-import { AmbientGlow, LiveKicker, Pressable, Rise, Words } from '../components/site/HeroMotion';
+import GuestStart from '../components/site/GuestStart';
+import { AmbientGlow, LiveKicker, Rise, Words } from '../components/site/HeroMotion';
 import { useWindowSize } from '../hooks/useWindowSize';
 import { track } from '../lib/track';
 
 // Hero choreography, seconds from mount.
-const HERO_T = { kicker: 0.05, headline: 0.15, body: 0.62, ctas: 0.74, note: 0.86, clip: 0.4 };
+const HERO_T = { kicker: 0.05, headline: 0.15, body: 0.5, box: 0.6, note: 0.9, clip: 0.4 };
 
 const clash = "'Clash Display', 'Inter', system-ui, sans-serif";
 const satoshi = "'Satoshi', 'Inter', system-ui, sans-serif";
@@ -114,6 +115,15 @@ export default function HomePage() {
     document.getElementById('how-it-works')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  // The first minute with the product: say the goal, four questions. Real UI, Rohan's account.
+  const heroClip = (
+    <Rise delay={HERO_T.clip} y={24}>
+      <div style={{ maxWidth: isMobile ? '260px' : '340px', margin: isMobile ? '36px auto 0' : '0 auto' }}>
+        <Clip src="/videos/01-say-it.mp4" poster="/videos/01-say-it.jpg" label="Typing a goal into Feelivate; the partner asks four quick questions" priority radius={isMobile ? 22 : 28} />
+      </div>
+    </Rise>
+  );
+
   return (
     <div style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', height: '100vh', overflowY: 'auto', overflowX: 'hidden', paddingBottom: isMobile ? '72px' : 0 }}>
       <Seo
@@ -124,11 +134,14 @@ export default function HomePage() {
       />
       <BrandNav />
 
-      {/* 1 · Headline, button, and the product itself */}
-      <header style={{ position: 'relative', padding: isMobile ? '36px 20px 48px' : '64px 48px 72px', borderBottom: '1px solid var(--border-subtle)', overflow: 'hidden' }}>
+      {/* 1 · Headline, then the product itself: type a goal, get a real plan, before any account.
+             On a phone the goal box sits right under the headline and the clip moves below it. */}
+      <header style={{ position: 'relative', padding: isMobile ? '28px 20px 44px' : '64px 48px 72px', borderBottom: '1px solid var(--border-subtle)', overflow: 'hidden' }}>
         <AmbientGlow />
-        <div style={{ position: 'relative', zIndex: 1, maxWidth: '1140px', margin: '0 auto', display: 'grid', gridTemplateColumns: isMobile ? '1fr' : '1.15fr 0.85fr', gap: isMobile ? '32px' : '56px', alignItems: 'center' }}>
-          <div>
+        {/* minmax(0, …) tracks + minWidth 0: the goal box holds a horizontally scrolling
+            chip row, and a plain 1fr track would widen to fit it on a phone. */}
+        <div style={{ position: 'relative', zIndex: 1, maxWidth: '1140px', margin: '0 auto', display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1.15fr) minmax(0, 0.85fr)', gap: isMobile ? '0' : '56px', alignItems: 'start' }}>
+          <div style={{ minWidth: 0 }}>
             <Rise delay={HERO_T.kicker} y={10}>
               <LiveKicker>AI accountability partner</LiveKicker>
             </Rise>
@@ -136,36 +149,25 @@ export default function HomePage() {
               text="Goals were never your problem. Follow-through was."
               accent="Follow-through"
               delay={HERO_T.headline}
-              style={{ fontSize: isMobile ? '36px' : '56px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.04, margin: '16px 0 18px', fontFamily: clash }}
+              style={{ fontSize: isMobile ? '32px' : '54px', fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.04, margin: '14px 0 12px', fontFamily: clash }}
             />
             <Rise delay={HERO_T.body}>
-              <p style={{ ...body, fontSize: isMobile ? '15.5px' : '17.5px', marginBottom: '26px', maxWidth: '520px' }}>
-                Tell Feelivate one goal. It builds your 7-day plan, locks it, and emails you one task a day.
+              <p style={{ ...body, fontSize: isMobile ? '15px' : '17px', marginBottom: isMobile ? '16px' : '22px', maxWidth: '520px' }}>
+                Type one goal. Your partner asks four questions and builds your 7-day plan, right here, before you sign up.
               </p>
             </Rise>
-            <Rise delay={HERO_T.ctas}>
-              <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                <Pressable><PrimaryCta where="hero" /></Pressable>
-                <Pressable>
-                  <a href="#how-it-works" onClick={scrollToHow} style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', background: 'transparent', color: 'var(--text-primary)', border: '1px solid var(--border-medium)', padding: '15px 26px', borderRadius: '4px', fontSize: '14px', fontWeight: 700, fontFamily: satoshi, letterSpacing: '0.02em', textTransform: 'uppercase', textDecoration: 'none', minHeight: '44px' }}>
-                    See how it works
-                  </a>
-                </Pressable>
-              </div>
+            <Rise delay={HERO_T.box} y={14}>
+              <GuestStart />
             </Rise>
             <Rise delay={HERO_T.note} y={8}>
-              <p style={{ marginTop: '16px', fontSize: '14px', color: 'var(--text-secondary)', fontFamily: satoshi, fontWeight: 700 }}>
-                Free in early access. No credit card.
+              <p style={{ marginTop: '14px', fontSize: '13.5px', color: 'var(--text-secondary)', fontFamily: satoshi, fontWeight: 700 }}>
+                Free in early access. No credit card.{' '}
+                <a href="#how-it-works" onClick={scrollToHow} style={{ color: 'var(--text-primary)', fontWeight: 700 }}>See how it works</a>
               </p>
             </Rise>
           </div>
 
-          {/* The first minute with the product: say the goal, four questions. Real UI, Rohan's account. */}
-          <Rise delay={HERO_T.clip} y={24}>
-            <div style={{ maxWidth: isMobile ? '300px' : '340px', margin: '0 auto' }}>
-              <Clip src="/videos/01-say-it.mp4" poster="/videos/01-say-it.jpg" label="Typing a goal into Feelivate; the partner asks four quick questions" priority radius={isMobile ? 22 : 28} />
-            </div>
-          </Rise>
+          {heroClip}
         </div>
       </header>
 

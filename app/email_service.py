@@ -1236,7 +1236,8 @@ def _alert_users(db, push_ids):
     """
     from .models import User
     from sqlalchemy import or_
-    q = db.query(User)
+    # Landing-page guests have no real address and never asked for anything.
+    q = db.query(User).filter(or_(User.is_guest.is_(None), User.is_guest == 0))
     if push_ids:
         q = q.filter(or_(User.email_notifications_enabled == 1, User.id.in_(list(push_ids))))
     else:
@@ -1507,6 +1508,7 @@ def run_plan_nudges(now_utc: Optional[datetime] = None):
     now_naive = now_utc.astimezone(pytz.utc).replace(tzinfo=None)
     db = SessionLocal()
     try:
+        from sqlalchemy import or_ as _or
         rows = (
             db.query(SessionModel, User)
             .join(User, User.id == SessionModel.user_id)
@@ -1514,6 +1516,10 @@ def run_plan_nudges(now_utc: Optional[datetime] = None):
                 SessionModel.phase == "planning",
                 SessionModel.week_plan_json.isnot(None),
                 SessionModel.plan_nudge_sent_at.is_(None),
+                # A landing-page guest's draft has no inbox behind it. Once the
+                # plan is claimed by a real account the session is theirs and
+                # qualifies like any other.
+                _or(User.is_guest.is_(None), User.is_guest == 0),
             )
             .all()
         )
