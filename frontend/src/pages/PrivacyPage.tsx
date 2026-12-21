@@ -121,7 +121,7 @@ const SECTIONS: LegalSection[] = [
       ['Browser and device information (a shortened "user agent" string)', 'Evidence of consent; context for feedback you send; troubleshooting', 'Art 6(1)(f) – legitimate interests (security and service improvement)'],
       ['Your timezone (read from your browser)', 'Sending your daily email at the right local time; building a draft week for the right day', 'Art 6(1)(b) – contract performance'],
       ['Page views and a handful of funnel events on the website — a "start free" button pressed, a goal typed on the home page, a draft built, an account created, a sign-in, a plan built, a plan locked — with where on the page it happened and the week number, never your goal, messages, name or email', 'Knowing whether the website works: how many visitors reach each step', 'Art 6(1)(f) – legitimate interests (see "Analytics and advertising" — this tool is cookieless)'],
-      ['The same page views and events reported to Meta, with your IP address, browser information and Meta\'s `_fbp` cookie — only if you allow it in the cookie bar', 'Measuring the ads we run on Meta\'s platforms and showing them to people likelier to want Feelivate', 'Art 6(1)(a) – consent (the cookie bar; withdrawable any time)'],
+      ['The same page views and events reported to Meta, with your IP address, browser information and Meta\'s _fbp cookie — only if you allow it in the cookie bar', 'Measuring the ads we run on Meta\'s platforms and showing them to people likelier to want Feelivate', 'Art 6(1)(a) – consent (the cookie bar; withdrawable any time)'],
       ['Service logs (timestamps, endpoints, error traces)', 'Keeping the service running', 'Art 6(1)(f) – legitimate interests (service reliability)'],
     ] },
     { t: 'p', text: '**About our logs.** We redact known identifiers (such as email addresses) from our logs, and we do not write your chat messages or journal text into them. Logs are held on our hosting platforms for a limited period set by those platforms and then deleted.' },
@@ -213,7 +213,7 @@ const SECTIONS: LegalSection[] = [
     { t: 'h3', text: 'The Meta Pixel (only if you allow it)' },
     { t: 'p', text: 'We advertise Feelivate on Meta\'s platforms (Facebook and Instagram). To know whether those ads bring anyone here, and to show them to people likelier to want Feelivate, the site can load the Meta Pixel, a script provided by Meta Platforms Ireland Limited. It is **not loaded until you choose "Allow" in the cookie bar**, and it is never loaded if you choose "No thanks". When it runs it:' },
     { t: 'ul', items: [
-      'sets a cookie named `_fbp` (and reads `_fbc` if you arrived from a Meta ad), which identify your browser to Meta for up to 90 days;',
+      'sets a cookie named _fbp (and reads _fbc if you arrived from a Meta ad), which identify your browser to Meta for up to 90 days;',
       'reports to Meta the pages you view and the same funnel events as above — start pressed, goal typed, draft built, account created, plan built, plan locked — together with your IP address and browser information;',
       'may let Meta connect that activity to your Meta account, if you have one. Meta acts as an independent controller for what it then does with the data under its own [Privacy Policy](https://www.facebook.com/privacy/policy/) and, for measurement, as our joint controller under Meta\'s Business Tools terms.',
     ] },
@@ -316,7 +316,7 @@ const SECTIONS: LegalSection[] = [
   ] },
 
   { id: 'cookies', h: 'Cookies and local storage', blocks: [
-    { t: 'p', text: 'Feelivate itself sets no cookies. The only cookie that can appear is Meta\'s `_fbp`, and only after you allow the Meta Pixel in the cookie bar — see "Analytics and advertising". That is why the bar asks one question and nothing else.' },
+    { t: 'p', text: 'Feelivate itself sets no cookies. The only cookie that can appear is Meta\'s _fbp, and only after you allow the Meta Pixel in the cookie bar — see "Analytics and advertising". That is why the bar asks one question and nothing else.' },
     { t: 'h3', text: 'Local storage' },
     { t: 'p', text: 'We store a small amount of data in your browser\'s local storage. All of it is strictly necessary to provide the service you asked for, or records a choice you made, which is why it is exempt from the consent requirement under the ePrivacy Directive and PECR:' },
     { t: 'table', head: ['Key', 'Purpose'], rows: [
