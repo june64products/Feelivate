@@ -2026,11 +2026,13 @@ async def transcribe_audio(
 # two days; creating an account (email or Google) calls /guest/claim, which
 # moves the guest's sessions to the new account and deletes the guest row.
 #
-# Quota: at most GUEST_PLANS_PER_DAY guest accounts per client IP in 24 hours
-# — "three free plans a day per device", as decided — since each guest start
-# is one plan. Unclaimed guests are erased by the retention sweep.
+# Quota: GUEST_PLANS_PER_DAY guest accounts per client IP in 24 hours, since
+# each guest start is one plan. Switched OFF for now (0 = unlimited) by the
+# owner's decision on 21 Dec 2026 — early visitors may try as often as they
+# like, and every attempt is visible in the users table. Set the env var to
+# turn it back on. Unclaimed guests are erased by the retention sweep.
 
-GUEST_PLANS_PER_DAY = int(os.getenv("GUEST_PLANS_PER_DAY", "3"))
+GUEST_PLANS_PER_DAY = int(os.getenv("GUEST_PLANS_PER_DAY", "0"))
 GUEST_TOKEN_HOURS = int(os.getenv("GUEST_TOKEN_HOURS", "24"))
 GUEST_EMAIL_DOMAIN = "guest.feelivate.local"   # not routable: a guest never receives email
 
@@ -2049,7 +2051,7 @@ async def guest_start(req: GuestStartRequest, request: Request, db: DBSession = 
         .filter(User.is_guest == 1, User.guest_ip == ip, User.created_at >= since)
         .count()
     )
-    if used >= GUEST_PLANS_PER_DAY:
+    if GUEST_PLANS_PER_DAY > 0 and used >= GUEST_PLANS_PER_DAY:
         raise HTTPException(
             status_code=429,
             detail={
@@ -2076,12 +2078,13 @@ async def guest_start(req: GuestStartRequest, request: Request, db: DBSession = 
     db.commit()
 
     token = create_access_token(data={"sub": guest_id, "guest": True}, expires_delta=_td(hours=GUEST_TOKEN_HOURS))
-    logger.info(f"[Guest] started | used_today={used + 1}/{GUEST_PLANS_PER_DAY}")
+    logger.info(f"[Guest] started | used_today={used + 1}/{GUEST_PLANS_PER_DAY or 'unlimited'}")
     return {
         "user_id": guest_id,
         "access_token": token,
         "token_type": "bearer",
-        "remaining_today": max(0, GUEST_PLANS_PER_DAY - used - 1),
+        # None while the quota is off.
+        "remaining_today": max(0, GUEST_PLANS_PER_DAY - used - 1) if GUEST_PLANS_PER_DAY > 0 else None,
     }
 
 

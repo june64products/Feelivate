@@ -85,11 +85,14 @@ def _int_env(name: str, default: int) -> int:
 LIMITERS: Dict[str, SlidingWindowLimiter] = {
     # 10 login attempts per identity per 15 minutes
     "login": SlidingWindowLimiter(_int_env("RL_LOGIN_MAX", 10), _int_env("RL_LOGIN_WINDOW", 900)),
-    # 5 new accounts per IP per hour
-    "signup": SlidingWindowLimiter(_int_env("RL_SIGNUP_MAX", 5), _int_env("RL_SIGNUP_WINDOW", 3600)),
-    # 12 landing-page guest starts per IP per hour — the daily plan quota is
-    # enforced in the database; this only stops a script hammering the endpoint
-    "guest_start": SlidingWindowLimiter(_int_env("RL_GUEST_START_MAX", 12), _int_env("RL_GUEST_START_WINDOW", 3600)),
+    # 20 new accounts per IP per hour. Every attempt counts, including ones
+    # refused for "user already exists" or a short password, so 5 locked out
+    # a founder testing sign-up from home Wi-Fi (21 Dec 2026). Still far
+    # below what bulk account creation needs.
+    "signup": SlidingWindowLimiter(_int_env("RL_SIGNUP_MAX", 20), _int_env("RL_SIGNUP_WINDOW", 3600)),
+    # 60 landing-page guest starts per IP per hour — each is one model call;
+    # this only stops a script hammering the endpoint, not a person retrying
+    "guest_start": SlidingWindowLimiter(_int_env("RL_GUEST_START_MAX", 60), _int_env("RL_GUEST_START_WINDOW", 3600)),
     # 5 OTP sends per identity per hour — each one costs an email
     "otp_send": SlidingWindowLimiter(_int_env("RL_OTP_SEND_MAX", 5), _int_env("RL_OTP_SEND_WINDOW", 3600)),
     # 6 OTP verification attempts per identity per hour (6-digit code)

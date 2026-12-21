@@ -251,6 +251,22 @@ body {
   transition: background-color 0.3s ease, color 0.3s ease;
 }
 
+/* Marketing and sign-in pages scroll as a normal document (hooks/useDocumentScroll).
+   The app shell keeps body overflow hidden and scrolls inside its own panes; the
+   site pages used to copy that with a 100vh overflow:auto root, and on iPhones the
+   keyboard then left the page shifted and stuck — the browser scrolls the window
+   to reveal the field, but a hidden-overflow body cannot be scrolled back. */
+html.site-scroll,
+html.site-scroll body,
+html.site-scroll #root {
+  height: auto;
+  min-height: 100%;
+}
+html.site-scroll body {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 /* ============================================ */
 /* SCROLLBAR — Swiss minimal                   */
 /* ============================================ */

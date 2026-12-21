@@ -324,12 +324,12 @@ export default function GuestStart() {
         );
     }
 
-    // ── limit: the third plan today is done ──
+    // ── limit: the daily quota (only when the server has it switched on) ──
     if (stage === 'limit') {
         return (
             <div style={card} data-guest-start="limit">
                 <div style={{ padding: isMobile ? '18px 16px' : '22px' }}>
-                    <p style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 6px', fontFamily: clash }}>Three free plans today — that's the limit from one device.</p>
+                    <p style={{ fontSize: '15px', fontWeight: 700, color: 'var(--text-primary)', margin: '0 0 6px', fontFamily: clash }}>Today's free plans on this device are used up.</p>
                     <p style={{ ...fine, fontSize: '13.5px', color: 'var(--text-secondary)', marginBottom: '14px' }}>{error}</p>
                     <button type="button" onClick={() => { track('start_free', { where: 'guest_limit' }); navigate(SIGNUP_PATH); }} style={primaryBtn}>
                         Create my free account <ArrowRight size={15} />
@@ -360,7 +360,9 @@ export default function GuestStart() {
                 </button>
             </div>
 
-            <div style={{ padding: isMobile ? '14px 14px 16px' : '18px 18px 20px', display: 'flex', flexDirection: 'column', gap: '12px', maxHeight: stage === 'plan' ? undefined : '60vh', overflowY: 'auto' }}>
+            {/* No inner scroll pane: the page scrolls as one document, so the
+                phone keyboard cannot leave the thread half-scrolled inside a box. */}
+            <div style={{ padding: isMobile ? '14px 14px 16px' : '18px 18px 20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
                 {messages.map((m, i) => <Bubble key={i} m={m} />)}
 
                 {busy && (

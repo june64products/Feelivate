@@ -202,10 +202,12 @@ export const guestStart = async (): Promise<GuestStartResult> => {
     if (response.status === 429) {
         const err = await response.json().catch(() => ({}));
         const detail = err.detail;
-        throw new GuestLimitError(
-            (detail && typeof detail === 'object' ? detail.message : detail)
-            || "You've built three free plans from this device today. Create a free account to keep going.",
-        );
+        // The daily quota (when it is switched on) is a different screen from
+        // the plain rate limiter, which just wants a short pause.
+        if (detail && typeof detail === 'object' && detail.error === 'guest_limit') {
+            throw new GuestLimitError(detail.message || 'The free plans for today are used up on this device. Create a free account to keep going.');
+        }
+        throw new Error('A lot of tries from this network in the last hour — give it a minute and try again.');
     }
     if (!response.ok) throw new Error('Could not reach your accountability partner. Please try again.');
     return response.json();
@@ -227,6 +229,7 @@ export const guestChat = async (
         body: JSON.stringify({ message, session_id: sessionId, user_id: userId, timezone: getClientTimezone() }),
     });
     if (response.status === 401) throw new Error('That preview expired. Type your goal again to rebuild it.');
+    if (response.status === 503) throw new Error('Your partner is busy for a moment. Try again in a few seconds.');
     if (!response.ok) throw new Error('Could not reach your accountability partner. Please try again.');
     return response.json();
 };

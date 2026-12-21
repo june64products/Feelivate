@@ -9,6 +9,7 @@ import Clip from '../components/site/Clip';
 import GuestStart from '../components/site/GuestStart';
 import { AmbientGlow, LiveKicker, Rise, Words } from '../components/site/HeroMotion';
 import { useWindowSize } from '../hooks/useWindowSize';
+import { useDocumentScroll } from '../hooks/useDocumentScroll';
 import { track } from '../lib/track';
 
 // Hero choreography, seconds from mount.
@@ -81,6 +82,8 @@ export default function HomePage() {
   const { isMobile } = useWindowSize();
   const navigate = useNavigate();
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  // The page scrolls as a document, not inside a pane (phone keyboards).
+  useDocumentScroll();
 
   // Logged-in users go straight to the app.
   useEffect(() => {
@@ -125,7 +128,7 @@ export default function HomePage() {
   );
 
   return (
-    <div style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', height: '100vh', overflowY: 'auto', overflowX: 'hidden', paddingBottom: isMobile ? '72px' : 0 }}>
+    <div style={{ background: 'var(--bg-primary)', color: 'var(--text-primary)', minHeight: '100vh', overflowX: 'hidden', paddingBottom: isMobile ? '72px' : 0 }}>
       <Seo
         title="AI Accountability Partner For Goals That Actually Stick"
         description="Goals were never your problem. Follow-through was. Tell Feelivate one goal: it builds your 7-day plan, locks it, and emails you one task a day. Free in early access."

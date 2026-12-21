@@ -11,6 +11,7 @@ import SiteFooter from '../components/site/SiteFooter';
 import { ConsentCheckbox } from '../components/legal/ConsentControls';
 import { allRequiredGranted } from '../lib/consent';
 import { useWindowSize } from '../hooks/useWindowSize';
+import { useDocumentScroll } from '../hooks/useDocumentScroll';
 import BenefitsReel from '../components/site/BenefitsReel';
 
 // ─── Google SVG Icon ─────────────────────────────────────────────────────────
@@ -94,6 +95,8 @@ export default function LoginPage() {
   // panel stacks under the form instead of being hidden. Phones keep the
   // form-only layout.
   const stackPanel = !isMobile && width < 960;
+  // Scrolls as a document, so the phone keyboard cannot leave the page stuck.
+  useDocumentScroll();
   // "Start free" links here with ?mode=signup, so a new visitor meets the sign-up
   // form first; the sign-in form is for people who already have an account.
   const [isLogin, setIsLogin] = useState(() => !(typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('mode') === 'signup'));
@@ -113,6 +116,13 @@ export default function LoginPage() {
   const [showAbout, setShowAbout] = useState(false);
   const [showContact, setShowContact] = useState(false);
   const formRef = useRef<HTMLDivElement>(null);
+  // The error sits right above the button that was pressed and is scrolled
+  // into view: on a phone the form is taller than the screen, and a message
+  // at the top of the page was simply never seen.
+  const errorRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
 
   // Already logged in (token persists in localStorage across tabs/restarts)?
   // Skip the login page and go straight to the workspace.
@@ -242,13 +252,12 @@ export default function LoginPage() {
 
   return (
     <div style={{
-      height: '100dvh',
+      minHeight: '100dvh',
       display: 'flex',
       flexDirection: 'column',
       background: 'var(--bg-primary)',
       fontFamily: satoshi,
       color: 'var(--text-primary)',
-      overflowY: 'auto',
       overflowX: 'hidden',
     }}>
 
@@ -328,23 +337,6 @@ export default function LoginPage() {
               )}
             </div>
 
-            {/* Error */}
-            <AnimatePresence>
-              {error && (
-                <motion.div
-                  initial={{ opacity: 0, y: -8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -8 }}
-                  style={{
-                    padding: '12px 16px', borderRadius: '4px',
-                    background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)',
-                    color: '#dc2626', fontSize: '13px', marginBottom: '18px',
-                    fontFamily: satoshi,
-                  }}
-                >{error}</motion.div>
-              )}
-            </AnimatePresence>
-
             {/* Form */}
             <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
 
@@ -411,13 +403,21 @@ export default function LoginPage() {
                     <Lock size={16} />
                   </span>
                   <input
-                    type="password" name="password" required placeholder="Enter password"
+                    type="password" name="password" required placeholder={isLogin ? 'Enter password' : 'At least 8 characters'}
+                    minLength={isLogin ? undefined : 8}
+                    autoComplete={isLogin ? 'current-password' : 'new-password'}
                     value={formData.password} onChange={handleInputChange}
                     style={inputStyle}
                     onFocus={e => { e.currentTarget.style.borderColor = 'var(--accent-primary)'; e.currentTarget.style.boxShadow = 'var(--input-shadow-focus)'; }}
                     onBlur={e => { e.currentTarget.style.borderColor = 'var(--border-medium)'; e.currentTarget.style.boxShadow = 'none'; }}
                   />
                 </div>
+                {/* The server refuses shorter ones; say so before the tap, not after. */}
+                {!isLogin && formData.password.length > 0 && formData.password.length < 8 && (
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontFamily: satoshi }}>
+                    {8 - formData.password.length} more character{8 - formData.password.length === 1 ? '' : 's'} — passwords need at least 8.
+                  </span>
+                )}
               </div>
 
               {/* Consent (signup only) — the lawful basis for everything that
@@ -501,6 +501,25 @@ export default function LoginPage() {
                   >
                     Loading terms…
                   </motion.p>
+                )}
+              </AnimatePresence>
+
+              {/* Error — next to the button that produced it */}
+              <AnimatePresence>
+                {error && (
+                  <motion.div
+                    ref={errorRef}
+                    role="alert"
+                    initial={{ opacity: 0, y: -8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -8 }}
+                    style={{
+                      padding: '12px 16px', borderRadius: '4px',
+                      background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)',
+                      color: '#dc2626', fontSize: '13px', lineHeight: 1.5,
+                      fontFamily: satoshi,
+                    }}
+                  >{error}</motion.div>
                 )}
               </AnimatePresence>
 
