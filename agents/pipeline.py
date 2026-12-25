@@ -86,6 +86,20 @@ def hourly() -> Dict[str, Any]:
         db.close()
 
 
+def post_digest(trigger: str = "schedule") -> Dict[str, Any]:
+    """Every morning: one mail on what posted yesterday, what is scheduled today, what waits."""
+    db = SessionLocal()
+    try:
+        with _run(db, "publisher", f"digest:{trigger}") as r:
+            d = publisher.digest_text(db)
+            r.log(d["text"])
+            sent = manager.send_email(db, f"Feelivate posting · {d['date']}: {d['published']} posted, {d['today']} today", d["text"], r)
+            r.summary = f"digest {d['date']} → {sent or 'dashboard only'}"
+            return {**d, "sent_to": sent}
+    finally:
+        db.close()
+
+
 def due_posts() -> Dict[str, Any]:
     """Every 5 minutes: post what the owner scheduled for now (or earlier)."""
     db = SessionLocal()

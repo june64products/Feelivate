@@ -260,6 +260,8 @@ def run_agent(name: str, who: str = Depends(approver)):
     if name == "refresh":
         _bg("refresh", pipeline.refresh, f"manual:{who}")
         return {"started": "refresh"}
+    if name == "digest":
+        return pipeline.post_digest(f"manual:{who}")
     if name not in pipeline.AGENTS:
         raise HTTPException(status_code=404, detail="Unknown agent")
     _bg(name, pipeline.run_agent, name, f"manual:{who}")
@@ -498,6 +500,7 @@ def posts(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
 
 class PostIn(BaseModel):
     caption: Optional[str] = None
+    hashtags: Optional[str] = None          # the keyword line under the caption
     scheduled_at: Optional[str] = None      # ISO 8601 (UTC "…Z" or with offset); empty = post now
 
 
@@ -526,12 +529,39 @@ def _publish(pid: int):
 def post_approve(pid: int, body: PostIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
     """A yes. With scheduled_at the post waits for that time (the 5-minute job posts it); without, it goes now."""
     try:
-        p = publisher.approve(db, pid, who, body.caption, _parse_when(body.scheduled_at))
+        p = publisher.approve(db, pid, who, body.caption, _parse_when(body.scheduled_at), body.hashtags)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
     if p.status == "approved":
         _bg(f"publisher:{pid}", _publish, pid)
     return {"ok": True, "status": p.status, "scheduled_at": p.scheduled_at.isoformat() + "Z" if p.scheduled_at else None, "publish_mode": publisher.mode()}
+
+
+@router.post("/posts/publish-all")
+def publish_all(who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """One button: everything scheduled goes out now (in slot order)."""
+    rows = db.query(MkPost).filter(MkPost.app_id == APP_ID, MkPost.status == "scheduled").order_by(MkPost.scheduled_at.asc(), MkPost.id.asc()).all()
+    ids = []
+    for p in rows:
+        p.status, p.scheduled_at, p.approved_by, p.approved_at = "approved", None, who, datetime.utcnow()
+        ids.append(p.id)
+    db.commit()
+    for pid in ids:
+        try:
+            _bg(f"publisher:{pid}", _publish, pid)
+        except HTTPException:
+            pass
+    return {"ok": True, "publishing": ids, "publish_mode": publisher.mode()}
+
+
+@router.post("/creatives/{cid}/unpublish")
+def creative_unpublish(cid: int, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """One button to take a video/image back everywhere: cancels what is waiting or scheduled,
+    deletes what we posted on Facebook, and lists the Instagram posts to delete by hand."""
+    out = publisher.unpublish(db, cid, who)
+    if not out.get("ok"):
+        raise HTTPException(status_code=404, detail=out.get("reason", "not found"))
+    return out
 
 
 class BulkScheduleIn(BaseModel):
@@ -609,18 +639,48 @@ def _prep_image(data: bytes, mime: str, kind: str) -> Tuple[bytes, str]:
         return data, mime
 
 
+def _slot_plan(db: DBSession, per_day: int, start: Optional[datetime], count: int) -> List[datetime]:
+    """`count` posting moments (UTC naive), `per_day` a day at the slot times from settings,
+    beginning on the start day (account time) — only moments at least 10 minutes away."""
+    from .clock import account_tz
+    tz = account_tz(db)
+    now_local = datetime.now(tz)
+    first_day = (start.replace(tzinfo=timezone.utc).astimezone(tz) if start else now_local).date()
+    times = cfg.slot_times(db, per_day)
+    out: List[datetime] = []
+    day = first_day
+    for _ in range(400):
+        for hh, mm in times:
+            local = datetime.combine(day, datetime.min.time(), tzinfo=tz).replace(hour=hh, minute=mm)
+            if start and local < start.replace(tzinfo=timezone.utc).astimezone(tz):
+                continue
+            if local < now_local + timedelta(minutes=10):
+                continue
+            out.append(local.astimezone(timezone.utc).replace(tzinfo=None))
+            if len(out) >= count:
+                return out
+        day += timedelta(days=1)
+    return out
+
+
 @router.post("/media")
 async def media_upload(request: Request, files: List[UploadFile] = File(...), note: str = Form(""), audience: str = Form("habits"),
-                       kind: str = Form("feed"), carousel: str = Form("auto"),
+                       kind: str = Form("feed"), carousel: str = Form("auto"), platforms: str = Form(""),
+                       per_day: int = Form(0), start: str = Form(""),
                        who: str = Depends(approver), db: DBSession = Depends(get_db)):
     """Upload videos and/or images. Feed: a video → Reel (Instagram) + video post (Facebook); one
     image → image post; 2–10 images in one drop → one carousel (or separate posts). Story: every
     file → a story on both platforms. Each becomes a ready creative (rights ok — you own it) with a
-    drafted post per platform. Files are kept in the database and served at public, unguessable
-    URLs that Meta fetches."""
+    drafted post per platform and a caption + keyword line to review. `platforms` narrows the
+    targets (instagram / facebook / both); `per_day` > 0 schedules everything straight away, that
+    many posts a day at the slot times, from `start` (ISO) or now. Files go to Supabase Storage
+    (or the database) and are served at public, unguessable URLs that Meta fetches."""
     kind = "story" if (kind or "").lower() == "story" else "feed"
     s = cfg.get_all(db)
-    platforms = [x.strip() for x in str(s["post_platforms"]).split(",") if x.strip()]
+    allowed_platforms = [x.strip() for x in str(s["post_platforms"]).split(",") if x.strip()]
+    chosen = [x.strip().lower() for x in (platforms or "").split(",") if x.strip()]
+    platforms_list = [p for p in chosen if p in ("instagram", "facebook")] or allowed_platforms
+    platforms = platforms_list
     # Public base of THIS app: scheme + host + the mount prefix. request.base_url drops the
     # prefix for a mounted sub-app (it uses the outer app's root), so build it from root_path.
     host = request.url.netloc
@@ -682,8 +742,9 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
             for im in images:
                 groups.append(("image", "image", [im], title_of(im)))
 
+    slots = _slot_plan(db, per_day, _parse_when(start) if start else None, len(groups)) if per_day and per_day > 0 else []
     made = []
-    for ctype, fmt, items, title in groups:
+    for n, (ctype, fmt, items, title) in enumerate(groups):
         c = MkCreative(app_id=APP_ID, name=title, type=ctype, audience=audience, angle="owner upload", hook=note[:300] or None,
                        file_url=items[0]["url"], sha256=None, rights_ok=True, status="ready", created_by=who,
                        brief_json=json.dumps({"source": "upload", "kind": kind, "note": note[:1000],
@@ -693,13 +754,22 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
         db.add(c)
         db.flush()
         caps = producer.captions_for(db, title, note, audience, media=("story" if fmt == "story" else ctype))
+        when = slots[n] if n < len(slots) else None
+        post_ids = []
         for pl in platforms:
-            db.add(MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl, format=fmt,
-                          caption=caps.get(pl) or caps.get("facebook") or "", hashtags=("" if fmt == "story" else s["post_hashtags"]),
-                          status="drafted"))
+            p = MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl, format=fmt,
+                       caption=caps.get(pl) or caps.get("facebook") or "",
+                       hashtags=("" if fmt == "story" else (caps.get("keywords") or s["post_hashtags"])),
+                       status="drafted")
+            if when:
+                p.status, p.scheduled_at, p.approved_by, p.approved_at = "scheduled", when, who, datetime.utcnow()
+            db.add(p)
+            db.flush()
+            post_ids.append(p.id)
         db.commit()
-        made.append({"creative_id": c.id, "name": c.name, "type": ctype, "format": fmt, "files": len(items), "url": c.file_url})
-    return {"ok": True, "uploaded": made}
+        made.append({"creative_id": c.id, "name": c.name, "type": ctype, "format": fmt, "files": len(items), "url": c.file_url,
+                     "platforms": platforms, "post_ids": post_ids, "scheduled_at": when.isoformat() + "Z" if when else None})
+    return {"ok": True, "uploaded": made, "scheduled": bool(slots)}
 
 
 @router.get("/media/{name}", include_in_schema=False)
@@ -781,6 +851,8 @@ def post_edit(pid: int, body: PostIn, who: str = Depends(approver), db: DBSessio
         raise HTTPException(status_code=404, detail="Not found")
     if body.caption is not None:
         p.caption = body.caption.strip()[:2000]
+    if body.hashtags is not None:
+        p.hashtags = body.hashtags.strip()[:600]
     db.commit()
     return {"ok": True}
 

@@ -246,6 +246,11 @@ class PageClient:
         p["access_token"] = self.token
         return _check(requests.get(f"{GRAPH}/{path}", params=p, timeout=TIMEOUT))
 
+    def delete_object(self, object_id: str) -> Dict[str, Any]:
+        """Remove a Page post / photo / video we published. (Instagram media cannot be
+        deleted through the API — Meta does not offer it; that is done in the app.)"""
+        return _check(requests.delete(f"{GRAPH}/{object_id}", params={"access_token": self.token}, timeout=TIMEOUT))
+
     def me(self) -> Dict[str, Any]:
         out = {"page": self._get(self.page_id, {"fields": "id,name,link"}) if self.page_id else None}
         if self.ig_user_id:

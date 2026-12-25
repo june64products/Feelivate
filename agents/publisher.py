@@ -19,7 +19,7 @@ never retried by itself; the dashboard shows the error and a person decides.
 import json
 import os
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session as DBSession
@@ -207,7 +207,7 @@ def publish(db: DBSession, post_id: int, trigger: str = "approval") -> Dict[str,
 
 
 def approve(db: DBSession, post_id: int, by: str, caption: Optional[str] = None,
-            scheduled_at: Optional[datetime] = None) -> MkPost:
+            scheduled_at: Optional[datetime] = None, hashtags: Optional[str] = None) -> MkPost:
     """A yes. With `scheduled_at` (UTC) the post waits for that time; without, it goes now."""
     p = db.query(MkPost).filter(MkPost.id == post_id).first()
     if not p:
@@ -216,6 +216,8 @@ def approve(db: DBSession, post_id: int, by: str, caption: Optional[str] = None,
         raise ValueError(f"post is {p.status}")
     if caption is not None and caption.strip():
         p.caption = caption.strip()[:2000]
+    if hashtags is not None:
+        p.hashtags = hashtags.strip()[:600]
     p.approved_by, p.approved_at = by, datetime.utcnow()
     p.error = None
     if scheduled_at and scheduled_at > datetime.utcnow():
@@ -224,6 +226,91 @@ def approve(db: DBSession, post_id: int, by: str, caption: Optional[str] = None,
         p.status, p.scheduled_at = "approved", None
     db.commit()
     return p
+
+
+def unpublish(db: DBSession, creative_id: int, by: str) -> Dict[str, Any]:
+    """One button to take a creative back everywhere: waiting/scheduled posts are cancelled,
+    Facebook posts we published are deleted through the API, Instagram posts are flagged
+    for manual deletion (Meta's API cannot delete Instagram media). The creative is retired."""
+    with run(db, "publisher", f"unpublish:{by}") as r:
+        cr = db.query(MkCreative).filter(MkCreative.id == creative_id).first()
+        if not cr:
+            r.skip(f"creative {creative_id} not found")
+            return {"ok": False, "reason": "not found"}
+        app = ensure_app(db)
+        out: Dict[str, Any] = {"cancelled": [], "deleted": [], "manual": [], "failed": []}
+        client = None
+        for p in db.query(MkPost).filter(MkPost.creative_id == creative_id).all():
+            if p.status in ("drafted", "rendered", "scheduled", "approved", "simulated", "failed", "blocked"):
+                p.status, p.scheduled_at = "rejected", None
+                p.error = f"removed by {by}"
+                out["cancelled"].append(p.id)
+                continue
+            if p.status in ("published", "publishing") and p.platform == "facebook" and p.meta_post_id:
+                try:
+                    if mode() == "live" and meta_api.page_configured():
+                        client = client or meta_api.page_client(app.meta_page_id, os.getenv("META_IG_USER_ID"))
+                        client.delete_object(p.meta_post_id)
+                    p.status, p.error = "deleted", f"deleted from Facebook by {by}"
+                    out["deleted"].append(p.id)
+                except Exception as e:
+                    p.error = f"Facebook delete failed: {str(e)[:200]}"
+                    out["failed"].append({"id": p.id, "error": p.error})
+                continue
+            if p.status in ("published", "publishing") and p.platform == "instagram":
+                p.error = "Instagram does not allow deleting through the API — open the post and delete it in the Instagram app"
+                out["manual"].append({"id": p.id, "permalink": p.permalink})
+        cr.status = "retired"
+        db.commit()
+        r.decision(f"creative #{creative_id} removed: {len(out['cancelled'])} cancelled, {len(out['deleted'])} deleted on Facebook, "
+                   f"{len(out['manual'])} to delete by hand on Instagram, {len(out['failed'])} failed")
+        out["ok"] = True
+        return out
+    return {"ok": False}
+
+
+def digest_text(db: DBSession) -> Dict[str, Any]:
+    """The daily posting mail: what went out yesterday (with links), what failed, what is
+    scheduled today, what is still waiting for a yes."""
+    from datetime import timedelta
+    from .clock import account_tz, today as _today
+    tz = account_tz(db)
+    d = _today(db)
+    y = d - timedelta(days=1)
+
+    def local(dt: Optional[datetime]) -> str:
+        if not dt:
+            return "—"
+        return dt.replace(tzinfo=timezone.utc).astimezone(tz).strftime("%a %d %b, %H:%M")
+
+    def day_utc(day) -> Tuple[datetime, datetime]:
+        start = datetime.combine(day, datetime.min.time(), tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
+        return start, start + timedelta(days=1)
+
+    cr = {c.id: c for c in db.query(MkCreative).filter(MkCreative.app_id == APP_ID).all()}
+    ys, ye = day_utc(y)
+    ts, te = day_utc(d)
+    published = db.query(MkPost).filter(MkPost.status == "published", MkPost.published_at >= ys, MkPost.published_at < ye).order_by(MkPost.published_at).all()
+    failed = db.query(MkPost).filter(MkPost.status.in_(("failed", "blocked")), MkPost.approved_at >= ys).order_by(MkPost.id).all()
+    today_sched = db.query(MkPost).filter(MkPost.status == "scheduled", MkPost.scheduled_at >= ts, MkPost.scheduled_at < te).order_by(MkPost.scheduled_at).all()
+    later = db.query(MkPost).filter(MkPost.status == "scheduled", MkPost.scheduled_at >= te).count()
+    waiting = db.query(MkPost).filter(MkPost.status.in_(("drafted", "rendered"))).count()
+
+    def line(p: MkPost, when: Optional[datetime]) -> str:
+        c = cr.get(p.creative_id)
+        name = c.name if c else f"#{p.creative_id}"
+        return f"  • {local(when)} · {p.platform} {format_of(p, c)} · {name}" + (f" · {p.permalink}" if p.permalink else "")
+
+    lines = [f"Feelivate posting — {d.strftime('%A %d %B %Y')}", ""]
+    lines.append(f"Posted yesterday ({len(published)})" + (":" if published else ": nothing"))
+    lines += [line(p, p.published_at) for p in published]
+    if failed:
+        lines += ["", f"Did not go out ({len(failed)}):"] + [line(p, p.approved_at) + f" — {(p.error or '')[:120]}" for p in failed]
+    lines += ["", f"Scheduled today ({len(today_sched)})" + (":" if today_sched else ": nothing")]
+    lines += [line(p, p.scheduled_at) for p in today_sched]
+    lines += ["", f"After today: {later} scheduled · {waiting} waiting for your yes on the dashboard."]
+    return {"date": d.isoformat(), "text": "\n".join(lines), "published": len(published), "failed": len(failed),
+            "today": len(today_sched), "later": later, "waiting": waiting}
 
 
 def on_rendered(db: DBSession, creative_id: int) -> int:

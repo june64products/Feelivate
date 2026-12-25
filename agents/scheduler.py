@@ -11,6 +11,22 @@ from . import pipeline
 _scheduler = None
 
 
+def _digest_time():
+    """HH:MM (account time) of the posting mail, from settings; 08:00 when unreadable."""
+    try:
+        from .db import SessionLocal
+        from .settings import get
+        db = SessionLocal()
+        try:
+            v = str(get(db, "post_digest_time") or "08:00")
+        finally:
+            db.close()
+        hh, mm = v.split(":")[:2]
+        return max(0, min(23, int(hh))), max(0, min(59, int(mm)))
+    except Exception:
+        return 8, 0
+
+
 def _utc_hm(tz_name: str, hh: int, mm: int):
     tz = ZoneInfo(tz_name)
     local = datetime.combine(datetime.now(tz).date(), time(hh, mm), tzinfo=tz)
@@ -34,7 +50,12 @@ def register(scheduler, tz_name: str) -> None:
         # The daily producer is OFF: the owner supplies the videos (Posting → Upload). Its code stays for later.
         scheduler.add_job(pipeline.due_posts, trigger="cron", minute="*/5", id="mk_due_posts", replace_existing=True, coalesce=True)
         scheduler.add_job(pipeline.hourly, trigger="cron", minute="7", id="mk_hourly", replace_existing=True, coalesce=True)
-        logger.info(f"[Agents] jobs registered: daily {h:02d}:{m:02d} UTC, weekly Mon {wh:02d}:{wm:02d} UTC, due posts every 5 min, hourly :07")
+        dh, dm = _digest_time()
+        uh, um = _utc_hm(tz_name, dh, dm)
+        scheduler.add_job(pipeline.post_digest, trigger="cron", hour=uh, minute=um, id="mk_post_digest", replace_existing=True,
+                          misfire_grace_time=3600, coalesce=True)
+        logger.info(f"[Agents] jobs registered: daily {h:02d}:{m:02d} UTC, weekly Mon {wh:02d}:{wm:02d} UTC, due posts every 5 min, "
+                    f"hourly :07, posting digest {uh:02d}:{um:02d} UTC")
     except Exception as e:
         logger.warning(f"[Agents] could not register jobs: {e}")
 

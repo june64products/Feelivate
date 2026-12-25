@@ -428,6 +428,10 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const [audience, setAudience] = useState('habits');
   const [kind, setKind] = useState<'feed' | 'story'>('feed');
   const [carousel, setCarousel] = useState<'auto' | '0'>('auto');
+  const [where, setWhere] = useState<'instagram,facebook' | 'instagram' | 'facebook'>('instagram,facebook');
+  const [perDay, setPerDay] = useState(1);
+  const [start, setStart] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return toLocalInput(d.toISOString()).slice(0, 10); });
+  const [tags, setTags] = useState<Record<number, string>>({});
   const [pct, setPct] = useState<number | null>(null);
   const [bulkStart, setBulkStart] = useState(nextSlot(19));
   const [bulkEvery, setBulkEvery] = useState(24);
@@ -439,24 +443,38 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const waitingGroups = groups.filter((ps) => ps.some((p: any) => ['drafted', 'rendered'].includes(p.status))).length;
   const scheduled = data.posts.filter((p: any) => p.status === 'scheduled').length;
   const imgCount = files.filter((f) => f.type.startsWith('image/')).length;
+  const vidCount = files.filter((f) => f.type.startsWith('video/')).length;
+  const groupsToMake = kind === 'story' ? files.length : vidCount + (imgCount >= 2 && carousel === 'auto' ? 1 : imgCount);
+  const slotText = ({ 1: '19:00', 2: '12:00 and 19:00', 3: '09:00, 13:00 and 19:00', 4: '09:00, 12:00, 16:00 and 19:00' } as Record<number, string>)[perDay] || `${perDay} a day`;
+  const daysNeeded = perDay > 0 ? Math.ceil(groupsToMake / perDay) : 0;
   const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); try { await fn(); show(msg); reload(); onChange(); } catch (e: any) { show(e.message, true); } finally { setBusy(false); } };
   const doUpload = async () => {
     if (!files.length) return;
     setBusy(true); setPct(0);
-    try { const r = await api.upload(files, note, audience, kind, carousel, setPct); show(`${r.uploaded.length} post${r.uploaded.length === 1 ? '' : 's'} drafted — ${kind === 'story' ? 'pick a time and say yes' : 'read the caption, pick a time and say yes'}`); setFiles([]); setNote(''); reload(); onChange(); }
-    catch (e: any) { show(e.message, true); } finally { setBusy(false); setPct(null); }
+    try {
+      const startIso = perDay > 0 && start ? new Date(start + 'T00:00:00').toISOString() : null;
+      const r = await api.upload(files, note, audience, kind, carousel, { platforms: where, perDay, start: startIso }, setPct);
+      const n = r.uploaded.length;
+      show(r.scheduled ? `${n} post${n === 1 ? '' : 's'} scheduled — ${perDay} a day at ${slotText}. Captions and keywords are below; edit any before its time.`
+        : `${n} post${n === 1 ? '' : 's'} drafted — read the caption and keywords, pick a time and say yes`);
+      setFiles([]); setNote(''); reload(); onChange();
+    } catch (e: any) { show(e.message, true); } finally { setBusy(false); setPct(null); }
   };
   const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story · 24 h' } as Record<string, string>)[f] || f;
   const approveAt = (p: any, now: boolean) => {
     const w = when[p.id] ?? '';
     const iso = now || !w ? null : new Date(w).toISOString();
-    return act(() => api.postApprove(p.id, caps[p.id], iso), now || !iso ? `Posting now (${data.publish_mode})` : `Scheduled for ${new Date(iso).toLocaleString()}`);
+    return act(() => api.postApprove(p.id, caps[p.id], iso, tags[p.id]), now || !iso ? `Posting now (${data.publish_mode})` : `Scheduled for ${new Date(iso).toLocaleString()}`);
   };
   return (
     <>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0 }}>Posting <span className="hint" style={{ fontSize: 13, color: 'var(--ink-3)', fontWeight: 500 }}>{waiting} waiting for your yes · {scheduled} scheduled · {data.publish_mode === 'live' ? 'posts go to Meta' : 'dry run: nothing is posted yet'}</span></h2>
-        <button className="ghost sm" onClick={async () => setPage(await api.pageStatus())}>Test Page/Instagram</button>
+        <div className="row" style={{ gap: 6 }}>
+          {session.approver && scheduled > 0 && <button className="btn sm" disabled={busy} onClick={() => { if (confirm(`Publish all ${scheduled} scheduled post(s) right now?`)) act(() => api.publishAll(), `Publishing ${scheduled} post(s) now (${data.publish_mode})`); }}>Publish all scheduled now</button>}
+          {session.approver && <button className="ghost sm" disabled={busy} onClick={() => act(async () => { const d = await api.digest(); show(d.sent_to ? `Digest mailed to ${d.sent_to}` : 'Digest written (set report_emails in Settings to receive it by mail)'); }, 'Digest sent')}>Send today’s mail now</button>}
+          <button className="ghost sm" onClick={async () => setPage(await api.pageStatus())}>Test Page/Instagram</button>
+        </div>
       </div>
       {page && <div className="card" style={{ marginTop: 10 }}>{page.ok ? <Pill kind="ok">connected · {page.page?.name}{page.instagram ? ` · @${page.instagram.username}` : ''}</Pill> : <Pill kind="bad">{page.reason}</Pill>}</div>}
 
@@ -481,11 +499,37 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
             ) : <label>Audience<select value={audience} onChange={(e) => setAudience(e.target.value)}>{['students', 'pro', 'fitness', 'skills', 'founders', 'habits', 'exam', 'general'].map((a) => <option key={a}>{a}</option>)}</select></label>}
             <label className="full">What it shows (helps the caption){kind === 'story' ? <span className="muted"> — stories carry no caption; this is just a note for you</span> : null}<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. a student who plans on day one and quits by Wednesday" /></label>
           </div>
+          {files.length > 0 && (
+            <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
+              <div style={{ fontWeight: 700, fontSize: 13.5 }}>Plan</div>
+              <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
+                {vidCount > 0 && <>{vidCount} video{vidCount === 1 ? '' : 's'} → {kind === 'story' ? 'video stories' : 'Reels on Instagram, video posts on Facebook'}. </>}
+                {imgCount > 0 && <>{imgCount} image{imgCount === 1 ? '' : 's'} → {kind === 'story' ? 'image stories' : imgCount >= 2 && carousel === 'auto' ? 'one carousel' : 'image posts'}. </>}
+                That is {groupsToMake} post{groupsToMake === 1 ? '' : 's'}.
+              </div>
+              <div className="form" style={{ marginTop: 8 }}>
+                <label>Where<select value={where} onChange={(e) => setWhere(e.target.value as any)}>
+                  <option value="instagram,facebook">Instagram + Facebook</option>
+                  <option value="instagram">Instagram only</option>
+                  <option value="facebook">Facebook only</option>
+                </select></label>
+                <label>How many a day<select value={perDay} onChange={(e) => setPerDay(+e.target.value)}>
+                  <option value={0}>Don’t schedule yet — I’ll review first</option>
+                  <option value={1}>1 a day (19:00)</option>
+                  <option value={2}>2 a day (12:00, 19:00)</option>
+                  <option value={3}>3 a day (09:00, 13:00, 19:00)</option>
+                  <option value={4}>4 a day (09:00, 12:00, 16:00, 19:00)</option>
+                </select></label>
+                {perDay > 0 && <label>Starting<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>}
+              </div>
+              {perDay > 0 && <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{groupsToMake} post{groupsToMake === 1 ? '' : 's'} over {daysNeeded} day{daysNeeded === 1 ? '' : 's'} at {slotText} (account time). Slots already past today move to the next day. Both platforms post at the same moment.</div>}
+            </div>
+          )}
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%` : `Upload ${files.length || ''} file${files.length === 1 ? '' : 's'}`}</button>
+            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%` : perDay > 0 ? `Upload & schedule ${groupsToMake || ''} post${groupsToMake === 1 ? '' : 's'}` : `Upload ${files.length || ''} file${files.length === 1 ? '' : 's'}`}</button>
             {files.length > 0 && <span className="muted" style={{ fontSize: 12.5 }}>{files.map((f) => f.name).join(', ')}</span>}
           </div>
-          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Images are made Instagram-safe automatically (JPEG, padded to 4:5–1.91:1 for the feed or 9:16 for stories, never cropped). Facebook gets the same file as a photo post, album or story.</p>
+          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Captions are written in the voice of your recent posts, with a keyword line (hashtags picked for reach) you can edit. Images are made Instagram-safe automatically (JPEG, padded to 4:5–1.91:1 for the feed or 9:16 for stories, never cropped). A daily mail at 08:00 lists what went out and what is next.</p>
         </div>
       )}
 
@@ -523,8 +567,14 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                 </div>
               )}
               <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>{fmtLabel(ps[0].format)}{items.length > 1 ? ` · ${items.length} files` : ''} · {c?.audience}{c?.length_sec ? ` · ${Math.round(c.length_sec)}s` : ''} · uploaded {ps[0].date}</div>
+              {session.approver && c?.status !== 'retired' && ps.some((p: any) => ['published', 'publishing', 'scheduled', 'drafted', 'rendered', 'approved'].includes(p.status)) && (
+                <button className="ghost sm" style={{ marginTop: 6, color: 'var(--bad)' }} disabled={busy} onClick={() => {
+                  if (!confirm('Remove everywhere? Scheduled posts are cancelled and what we posted on Facebook is deleted. Instagram does not allow deleting through the API — those posts are listed for you to delete in the app.')) return;
+                  act(async () => { const o = await api.unpublish(c.id); show(`${o.cancelled.length} cancelled · ${o.deleted.length} deleted on Facebook${o.manual.length ? ` · ${o.manual.length} to delete by hand on Instagram` : ''}${o.failed.length ? ` · ${o.failed.length} failed` : ''}`); }, 'Removed');
+                }}>Remove everywhere</button>
+              )}
               {session.approver && c?.brief?.media_id && ps.every((p: any) => !['published', 'publishing'].includes(p.status)) && (
-                <button className="ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => { if (confirm('Delete this video and its posts?')) act(() => api.mediaDelete(c.brief.media_id), 'Deleted'); }}>Delete</button>
+                <button className="ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => { if (confirm('Delete this file and its posts?')) act(() => api.mediaDelete(c.brief.media_id), 'Deleted'); }}>Delete file</button>
               )}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -538,7 +588,12 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                       <span>{statusPill(p.status)}{p.scheduled_at && p.status === 'scheduled' && <span className="muted" style={{ fontSize: 12 }}> · {new Date(p.scheduled_at).toLocaleString()}</span>}{p.permalink && <> <a href={p.permalink} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>open</a></>}</span>
                     </div>
                     {p.format === 'story' ? <div className="muted" style={{ fontSize: 12.5 }}>Stories carry no caption. Visible for 24 hours.</div>
-                      : editable ? <textarea className="caption" value={caps[p.id] ?? p.caption} onChange={(e) => setCaps({ ...caps, [p.id]: e.target.value })} /> : <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{p.caption}</div>}
+                      : editable ? <>
+                        <textarea className="caption" value={caps[p.id] ?? p.caption} onChange={(e) => setCaps({ ...caps, [p.id]: e.target.value })} />
+                        <label style={{ display: 'block', fontSize: 12, marginTop: 6 }}>Keywords (go under the caption — picked for reach, edit freely)
+                          <input value={tags[p.id] ?? p.hashtags ?? ''} onChange={(e) => setTags({ ...tags, [p.id]: e.target.value })} style={{ width: '100%', padding: '7px 9px', border: '1px dashed var(--line-2)', borderRadius: 8, fontSize: 12.5, fontFamily: 'inherit' }} />
+                        </label>
+                      </> : <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{p.caption}{p.hashtags ? <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{p.hashtags}</div> : null}</div>}
                     {p.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>{p.error}</div>}
                     {p.meta_reply?.dry_run && <div className="muted" style={{ fontSize: 12 }}>Dry run — would post: <code>{JSON.stringify(p.meta_reply.would)}</code></div>}
                     {editable && (
@@ -546,7 +601,7 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                         <input type="datetime-local" value={when[p.id] ?? toLocalInput(p.scheduled_at) ?? ''} onChange={(e) => setWhen({ ...when, [p.id]: e.target.value })} style={{ padding: 7, border: '1px solid var(--line-2)', borderRadius: 8, fontSize: 13 }} />
                         <button className="btn ok sm" disabled={busy || !ready} onClick={() => approveAt(p, false)}>{(when[p.id] ?? toLocalInput(p.scheduled_at)) ? 'Approve & schedule' : 'Approve'}</button>
                         <button className="ghost sm" disabled={busy || !ready} onClick={() => approveAt(p, true)}>Post now</button>
-                        <button className="ghost sm" disabled={busy} onClick={() => act(() => api.postEdit(p.id, caps[p.id] ?? p.caption), 'Caption saved')}>Save caption</button>
+                        <button className="ghost sm" disabled={busy} onClick={() => act(() => api.postEdit(p.id, caps[p.id] ?? p.caption, tags[p.id] ?? p.hashtags ?? ''), 'Caption and keywords saved')}>Save</button>
                         {p.status !== 'rejected' && <button className="ghost sm" disabled={busy} onClick={() => act(() => api.postReject(p.id), 'Rejected')}>Reject</button>}
                       </div>
                     )}
@@ -601,7 +656,7 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
   const saveSetting = async (k: string) => { try { await api.settingSet(k, vals[k]); show(`${k} saved`); reload(); onChange(); } catch (e: any) { show(e.message, true); } };
   const saveApp = async () => { try { await api.appSet(app); show('App settings saved'); reload(); onChange(); } catch (e: any) { show(e.message, true); } };
   const num = ['daily_cap', 'monthly_cap', 'target_cost', 'pause_multiple', 'winner_min_signups', 'winner_cost_margin', 'raise_step', 'tracking_ok_pct', 'tracking_warn_pct', 'tracking_low_volume', 'proposal_ttl_hours'];
-  const text = ['approvers', 'report_emails', 'competitors', 'llm_model', 'llm_model_pro', 'post_platforms', 'post_hashtags'];
+  const text = ['approvers', 'report_emails', 'competitors', 'llm_model', 'llm_model_pro', 'post_platforms', 'post_hashtags', 'post_slots', 'post_digest_time'];
   const Field = ({ k }: { k: string }) => (
     <label>{k.replace(/_/g, ' ')}
       <div className="row" style={{ gap: 6 }}>

@@ -48,6 +48,8 @@ DEFAULTS: Dict[str, Any] = {
     "post_hashtags": os.getenv("MK_POST_HASHTAGS", "#feelivate #accountability #goals #habits #consistency"),
     "post_time": os.getenv("MK_POST_TIME", "19:00"),   # default slot (account time) when auto-scheduling a batch
     "post_every_hours": 24,                            # one video per day by default
+    "post_slots": os.getenv("MK_POST_SLOTS", "1:19:00|2:12:00,19:00|3:09:00,13:00,19:00|4:09:00,12:00,16:00,19:00"),  # per-day slot times
+    "post_digest_time": os.getenv("MK_POST_DIGEST_TIME", "08:00"),   # the daily posting mail (account time)
 }
 
 # Keys that may be edited from the dashboard, with their type.
@@ -59,8 +61,29 @@ EDITABLE = {
     "approvers": str, "report_emails": str, "competitors": str,
     "llm_model": str, "llm_model_pro": str,
     "post_platforms": str, "auto_publish": lambda v: str(v).lower() in ("1", "true", "yes", "on"), "post_hashtags": str,
-    "post_time": str, "post_every_hours": int,
+    "post_time": str, "post_every_hours": int, "post_slots": str, "post_digest_time": str,
 }
+
+
+def slot_times(db: DBSession, per_day: int):
+    """[(hh, mm), …] for `per_day` posts a day, from the post_slots setting."""
+    per_day = max(1, min(6, int(per_day or 1)))
+    table = {}
+    for part in str(get(db, "post_slots") or "").split("|"):
+        if ":" not in part:
+            continue
+        n, times = part.split(":", 1)
+        try:
+            table[int(n)] = [tuple(int(x) for x in t.strip().split(":")[:2]) for t in times.split(",") if t.strip()]
+        except ValueError:
+            continue
+    if per_day in table and table[per_day]:
+        return table[per_day]
+    # spread evenly between 09:00 and 19:00 when the table has no row
+    if per_day == 1:
+        return [(19, 0)]
+    step = (19 - 9) / (per_day - 1)
+    return [(int(9 + i * step), int(round(((9 + i * step) % 1) * 60))) for i in range(per_day)]
 
 
 def ensure_app(db: DBSession) -> MkApp:
