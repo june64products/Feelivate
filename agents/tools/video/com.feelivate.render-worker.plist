@@ -11,13 +11,13 @@
   <key>ProgramArguments</key>
   <array>
     <string>/usr/bin/python3</string>
-    <string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/tools/video/worker.py</string>
+    <string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/agents/tools/video/worker.py</string>
   </array>
-  <key>WorkingDirectory</key><string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/tools/video</string>
+  <key>WorkingDirectory</key><string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/agents/tools/video</string>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/tools/video/worker.log</string>
-  <key>StandardErrorPath</key><string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/tools/video/worker.log</string>
+  <key>StandardOutPath</key><string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/agents/tools/video/worker.log</string>
+  <key>StandardErrorPath</key><string>/Users/shubhammishra/Desktop/projects/ai agents project emotional time travel/ai agent project/emotion-time-travel/agents/tools/video/worker.log</string>
   <key>EnvironmentVariables</key>
   <dict><key>PATH</key><string>/usr/local/bin:/usr/bin:/bin</string></dict>
 </dict>

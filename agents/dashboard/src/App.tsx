@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, getSession, setSession, type Session } from './api';
 import { Confirm, useToast } from './ui';
 import { Today, Agents, Approvals, Ads, Tests, Ideas, Creatives, Reports, Settings, Posting } from './screens';
+// Bundled, so the logo shows wherever the dashboard is mounted.
+import logo from './logo.png';
 
 // Two departments share one team screen: Ads (money, approvals, tests) and Posting (today's video, the feed).
 const GROUPS: { label: string; tabs: readonly string[] }[] = [
@@ -55,7 +57,7 @@ export default function App() {
   return (
     <>
       <header className="top">
-        <div className="brand"><img src="/favicon.png" alt="" />Marketing agents</div>
+        <div className="brand"><img src={logo} alt="Feelivate" />Feelivate · Marketing agents</div>
         <nav className="tabs">
           {GROUPS.map((g, gi) => (
             <span key={gi} className="group">
@@ -121,6 +123,7 @@ function Login({ onDone, locked }: { onDone: (s: Session) => void; locked?: bool
   return (
     <div className="login">
       <form className="card" onSubmit={go}>
+        <img src={logo} alt="" style={{ width: 40, height: 40, borderRadius: 10, marginBottom: 10 }} />
         <h1>Feelivate · Marketing agents</h1>
         <p>Sign in to see what the team is doing and to say yes or no.</p>
         {locked && <p style={{ color: 'var(--bad)' }}>The dashboard is locked until MK_DASHBOARD_PASSPHRASE is set on the server.</p>}
