@@ -36,11 +36,19 @@ def _passphrase() -> str:
     return os.getenv("MK_DASHBOARD_PASSPHRASE", "")
 
 
+def _same(given: Optional[str], expected: str) -> bool:
+    """Constant-time compare on bytes: compare_digest raises on non-ASCII str, and a
+    passphrase pasted with a stray space or newline around it should still work."""
+    a = (given or "").strip().encode("utf-8")
+    b = (expected or "").strip().encode("utf-8")
+    return bool(b) and hmac.compare_digest(a, b)
+
+
 def viewer(x_agents_key: str = Header(default=""), x_agents_name: str = Header(default="")) -> str:
     pw = _passphrase()
     if not pw:
         raise HTTPException(status_code=503, detail="Dashboard locked: MK_DASHBOARD_PASSPHRASE is not set on the server.")
-    if not hmac.compare_digest(x_agents_key or "", pw):
+    if not _same(x_agents_key, pw):
         raise HTTPException(status_code=401, detail="Wrong passphrase.")
     return (x_agents_name or "viewer").strip()[:60]
 
@@ -61,7 +69,7 @@ def login(body: LoginIn, db: DBSession = Depends(get_db)):
     pw = _passphrase()
     if not pw:
         raise HTTPException(status_code=503, detail="Dashboard locked: MK_DASHBOARD_PASSPHRASE is not set on the server.")
-    if not hmac.compare_digest(body.passphrase, pw):
+    if not _same(body.passphrase, pw):
         raise HTTPException(status_code=401, detail="Wrong passphrase.")
     name = body.name.strip()[:60] or "viewer"
     return {"ok": True, "name": name, "approver": name.lower() in [a.lower() for a in cfg.approvers(db)]}

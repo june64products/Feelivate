@@ -5611,6 +5611,14 @@ app.include_router(_blog_router)
 
 try:
     from agents.main import app as _agents_app
+
+    # Explicit, path-only redirect: Starlette's own slash redirect rebuilds the
+    # absolute URL from the proxied scheme (http), and a login POST that lands on
+    # an http→https hop turns into a GET and fails.
+    @app.get("/agency", include_in_schema=False)
+    def _agents_slash():
+        return RedirectResponse("/agency/", status_code=308)
+
     app.mount("/agency", _agents_app, name="agents")
     logger.info("[Agents] mounted at /agency")
 except Exception as _e:
