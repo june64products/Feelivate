@@ -67,6 +67,16 @@ def ensure_app(db: DBSession) -> MkApp:
     """The Feelivate row, created on first use from the environment."""
     app = db.query(MkApp).filter(MkApp.id == APP_ID).first()
     if app:
+        # ids that arrived in the environment after the row was created fill the blanks
+        # (never overwrite what someone typed on the dashboard)
+        changed = False
+        for col, env in (("meta_ad_account_id", "META_AD_ACCOUNT_ID"), ("meta_pixel_id", "META_PIXEL_ID"),
+                         ("meta_page_id", "META_PAGE_ID")):
+            if not getattr(app, col) and os.getenv(env):
+                setattr(app, col, os.getenv(env))
+                changed = True
+        if changed:
+            db.commit()
         return app
     app = MkApp(
         id=APP_ID,
