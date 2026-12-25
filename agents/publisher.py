@@ -121,15 +121,22 @@ def publish(db: DBSession, post_id: int, trigger: str = "approval") -> Dict[str,
     return {"status": "failed"}
 
 
-def approve(db: DBSession, post_id: int, by: str, caption: Optional[str] = None) -> MkPost:
+def approve(db: DBSession, post_id: int, by: str, caption: Optional[str] = None,
+            scheduled_at: Optional[datetime] = None) -> MkPost:
+    """A yes. With `scheduled_at` (UTC) the post waits for that time; without, it goes now."""
     p = db.query(MkPost).filter(MkPost.id == post_id).first()
     if not p:
         raise ValueError("not found")
-    if p.status not in ("drafted", "rendered", "rejected"):
+    if p.status not in ("drafted", "rendered", "rejected", "scheduled", "failed", "blocked", "simulated"):
         raise ValueError(f"post is {p.status}")
     if caption is not None and caption.strip():
         p.caption = caption.strip()[:2000]
-    p.status, p.approved_by, p.approved_at = "approved", by, datetime.utcnow()
+    p.approved_by, p.approved_at = by, datetime.utcnow()
+    p.error = None
+    if scheduled_at and scheduled_at > datetime.utcnow():
+        p.status, p.scheduled_at = "scheduled", scheduled_at
+    else:
+        p.status, p.scheduled_at = "approved", None
     db.commit()
     return p
 

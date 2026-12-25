@@ -45,6 +45,8 @@ DEFAULTS: Dict[str, Any] = {
     "post_platforms": os.getenv("MK_POST_PLATFORMS", "instagram,facebook"),
     "auto_publish": False,          # off: every post waits for a yes on the dashboard
     "post_hashtags": os.getenv("MK_POST_HASHTAGS", "#feelivate #accountability #goals #habits #consistency"),
+    "post_time": os.getenv("MK_POST_TIME", "19:00"),   # default slot (account time) when auto-scheduling a batch
+    "post_every_hours": 24,                            # one video per day by default
 }
 
 # Keys that may be edited from the dashboard, with their type.
@@ -56,6 +58,7 @@ EDITABLE = {
     "approvers": str, "report_emails": str, "competitors": str,
     "llm_model": str, "llm_model_pro": str,
     "post_platforms": str, "auto_publish": lambda v: str(v).lower() in ("1", "true", "yes", "on"), "post_hashtags": str,
+    "post_time": str, "post_every_hours": int,
 }
 
 

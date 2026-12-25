@@ -54,3 +54,17 @@ def get_db() -> Generator[Session, None, None]:
 def init_tables() -> None:
     from . import models  # noqa: F401  — registers the mk_ tables
     Base.metadata.create_all(bind=engine)
+    # create_all never alters an existing table; the few columns added later go here.
+    from sqlalchemy import text
+    adds = [("mk_posts", "scheduled_at", "TIMESTAMP")]
+    with engine.begin() as con:
+        for table, col, typ in adds:
+            try:
+                if DATABASE_URL.startswith("sqlite"):
+                    cols = [r[1] for r in con.execute(text(f"PRAGMA table_info({table})")).fetchall()]
+                    if col not in cols:
+                        con.execute(text(f"ALTER TABLE {table} ADD COLUMN {col} {typ}"))
+                else:
+                    con.execute(text(f"ALTER TABLE {table} ADD COLUMN IF NOT EXISTS {col} {typ}"))
+            except Exception as e:
+                logger.warning(f"[Agents] migration {table}.{col} skipped: {e}")

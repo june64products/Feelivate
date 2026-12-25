@@ -4,8 +4,8 @@ Ads department (account time):
   06:30 collect → 06:45 tracking check → 07:00 analyst → 07:20 manager → 07:30 report sent
   (one scheduler job at the local 06:30)
 Posting department:
-  05:30 producer writes today's video brief; the render worker on the Mac picks it up;
-  once rendered the post waits for a yes (or goes out on its own with auto_publish).
+  the owner uploads videos on the dashboard, sets a time, says yes; every 5 minutes the
+  due ones are posted. (The daily producer + render worker exist but are switched off.)
 Shared, Mondays 07:45: scout → analyst (weekly) → planner.
 Hourly: expire unanswered requests, resume interrupted runs, finish Instagram containers.
 
@@ -86,6 +86,22 @@ def hourly() -> Dict[str, Any]:
         db.close()
 
 
+def due_posts() -> Dict[str, Any]:
+    """Every 5 minutes: post what the owner scheduled for now (or earlier)."""
+    db = SessionLocal()
+    try:
+        now = datetime.utcnow()
+        rows = db.query(MkPost).filter(MkPost.status == "scheduled", MkPost.scheduled_at <= now).order_by(MkPost.scheduled_at.asc()).all()
+        out = []
+        for p in rows:
+            p.status = "approved"
+            db.commit()
+            out.append(publisher.publish(db, p.id, trigger="schedule"))
+        return {"posted": len(out)}
+    finally:
+        db.close()
+
+
 def run_agent(name: str, trigger: str = "manual") -> Dict[str, Any]:
     """The dashboard's Run-now buttons."""
     if name not in AGENTS:
@@ -107,6 +123,10 @@ def run_agent(name: str, trigger: str = "manual") -> Dict[str, Any]:
         if name == "producer":
             return producer.produce(db, trigger)
         if name == "publisher":
+            now = datetime.utcnow()
+            for p in db.query(MkPost).filter(MkPost.status == "scheduled", MkPost.scheduled_at <= now).all():
+                p.status = "approved"
+            db.commit()
             pending = db.query(MkPost).filter(MkPost.status.in_(("approved", "publishing"))).all()
             if not pending:
                 with _run(db, "publisher", trigger) as r:

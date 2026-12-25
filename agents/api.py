@@ -11,17 +11,21 @@ import hmac
 import json
 import os
 import threading
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+import hashlib
+import uuid
+
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
 
 from .db import get_db
-from . import analyst, brief as brief_mod, checker, llm, manager, meta_api, pipeline, publisher, runner, scheduler, settings as cfg
+from . import analyst, brief as brief_mod, checker, llm, manager, meta_api, pipeline, producer, publisher, runner, scheduler, settings as cfg
 from .clock import today, yesterday
-from .models import (MkAd, MkAgentEvent, MkAgentRun, MkCreative, MkExperiment, MkPost, MkProposal, MkReport, MkSignup,
+from .models import (MkAd, MkAgentEvent, MkAgentRun, MkCreative, MkExperiment, MkMedia, MkPost, MkProposal, MkReport, MkSignup,
                      MkTrendIdea)
 from .settings import APP_ID, ensure_app
 
@@ -150,7 +154,7 @@ AGENT_INFO = {
     "analyst": {"dept": "ads", "title": "Analyst", "does": "Labels each ad: working, not working, too early — with a reason.", "when": "Daily 07:00 · weekly"},
     "manager": {"dept": "ads", "title": "Manager", "does": "Writes the one-page report and lists the ad changes that need a yes.", "when": "Daily 07:20"},
     "runner": {"dept": "ads", "title": "Ads runner", "does": "Does approved ad work in Meta. Code only; the only part that can spend.", "when": "After a yes"},
-    "producer": {"dept": "posting", "title": "Video producer", "does": "Writes today's new video: a fresh opening, voice-over lines and captions. The Mac renders it.", "when": "Daily 05:30"},
+    "producer": {"dept": "posting", "title": "Video producer", "does": "OFF — you supply the videos (Posting → Upload). Can write a daily brief for the Mac to render when switched back on.", "when": "Off"},
     "publisher": {"dept": "posting", "title": "Publisher", "does": "Posts the approved video to the Facebook Page and Instagram. Code only.", "when": "After a yes"},
     "scout": {"dept": "shared", "title": "Trend scout", "does": "What do others do? Ideas, always with a source link.", "when": "Mondays"},
     "planner": {"dept": "shared", "title": "Creative planner", "does": "Picks one ad test for the week and writes its video brief.", "when": "Mondays"},
@@ -410,6 +414,7 @@ def _post_dict(p: MkPost, c: Optional[MkCreative]) -> Dict[str, Any]:
     brief = json.loads(c.brief_json) if c and c.brief_json else {}
     return {"id": p.id, "creative_id": p.creative_id, "date": p.date, "platform": p.platform, "caption": p.caption,
             "hashtags": p.hashtags, "status": p.status, "approved_by": p.approved_by,
+            "scheduled_at": p.scheduled_at.isoformat() + "Z" if p.scheduled_at else None,
             "approved_at": p.approved_at.isoformat() if p.approved_at else None,
             "published_at": p.published_at.isoformat() if p.published_at else None,
             "permalink": p.permalink, "meta_post_id": p.meta_post_id, "error": p.error,
@@ -428,6 +433,19 @@ def posts(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
 
 class PostIn(BaseModel):
     caption: Optional[str] = None
+    scheduled_at: Optional[str] = None      # ISO 8601 (UTC "…Z" or with offset); empty = post now
+
+
+def _parse_when(v: Optional[str]) -> Optional[datetime]:
+    if not v:
+        return None
+    try:
+        d = datetime.fromisoformat(v.replace("Z", "+00:00"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="scheduled_at must be an ISO date-time")
+    if d.tzinfo is not None:
+        d = d.astimezone(timezone.utc).replace(tzinfo=None)
+    return d
 
 
 def _publish(pid: int):
@@ -441,12 +459,130 @@ def _publish(pid: int):
 
 @router.post("/posts/{pid}/approve")
 def post_approve(pid: int, body: PostIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """A yes. With scheduled_at the post waits for that time (the 5-minute job posts it); without, it goes now."""
     try:
-        p = publisher.approve(db, pid, who, body.caption)
+        p = publisher.approve(db, pid, who, body.caption, _parse_when(body.scheduled_at))
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e))
-    _bg(f"publisher:{pid}", _publish, pid)
-    return {"ok": True, "status": p.status, "publish_mode": publisher.mode()}
+    if p.status == "approved":
+        _bg(f"publisher:{pid}", _publish, pid)
+    return {"ok": True, "status": p.status, "scheduled_at": p.scheduled_at.isoformat() + "Z" if p.scheduled_at else None, "publish_mode": publisher.mode()}
+
+
+class BulkScheduleIn(BaseModel):
+    start: str                     # ISO date-time of the first slot
+    every_hours: int = 24
+    platforms_together: bool = True   # both platforms at the same slot per video
+
+
+@router.post("/posts/bulk-schedule")
+def bulk_schedule(body: BulkScheduleIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """Schedule every waiting post (drafted/rendered), one video per slot, in upload order."""
+    start = _parse_when(body.start)
+    if not start:
+        raise HTTPException(status_code=400, detail="start is required")
+    rows = db.query(MkPost).filter(MkPost.app_id == APP_ID, MkPost.status.in_(("drafted", "rendered"))).order_by(MkPost.creative_id.asc(), MkPost.id.asc()).all()
+    slot_of: Dict[int, datetime] = {}
+    out = []
+    for p in rows:
+        if p.creative_id not in slot_of:
+            slot_of[p.creative_id] = start + timedelta(hours=body.every_hours * len(slot_of))
+        when = slot_of[p.creative_id]
+        publisher.approve(db, p.id, who, None, when if when > datetime.utcnow() else None)
+        if p.status == "approved":
+            _bg(f"publisher:{p.id}", _publish, p.id)
+        out.append({"id": p.id, "platform": p.platform, "scheduled_at": p.scheduled_at.isoformat() + "Z" if p.scheduled_at else "now"})
+    return {"ok": True, "scheduled": out}
+
+
+# ── media: videos the owner drops on the dashboard ──────────────────────────
+
+MAX_UPLOAD = int(os.getenv("MK_MAX_UPLOAD_MB", "200")) * 1024 * 1024
+
+
+@router.post("/media")
+async def media_upload(request: Request, files: List[UploadFile] = File(...), note: str = Form(""), audience: str = Form("habits"),
+                       who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """Upload one or more videos. Each becomes a ready creative (rights ok — you own it) with a
+    drafted post per platform and a caption to review. The file is kept in the database and
+    served at a public, unguessable URL that Meta can fetch."""
+    s = cfg.get_all(db)
+    platforms = [x.strip() for x in str(s["post_platforms"]).split(",") if x.strip()]
+    # Public base of THIS app: scheme + host + the mount prefix. request.base_url drops the
+    # prefix for a mounted sub-app (it uses the outer app's root), so build it from root_path.
+    host = request.url.netloc
+    local = host.split(":")[0] in ("localhost", "127.0.0.1", "0.0.0.0", "testserver")
+    scheme = request.url.scheme if local else "https"     # the platform always serves https publicly; Meta needs https
+    base = os.getenv("MK_PUBLIC_URL", "").rstrip("/") or f"{scheme}://{host}{request.scope.get('root_path', '')}"
+    made = []
+    for f in files:
+        data = await f.read()
+        if not data:
+            continue
+        if len(data) > MAX_UPLOAD:
+            raise HTTPException(status_code=413, detail=f"{f.filename} is over {MAX_UPLOAD // (1024 * 1024)} MB")
+        mime = f.content_type or "video/mp4"
+        if not mime.startswith("video/"):
+            raise HTTPException(status_code=400, detail=f"{f.filename}: only video files")
+        mid = uuid.uuid4().hex
+        db.add(MkMedia(id=mid, app_id=APP_ID, filename=f.filename or "video.mp4", mime=mime, size=len(data),
+                       sha256=hashlib.sha256(data).hexdigest(), data=data, created_by=who))
+        title = (f.filename or "video").rsplit(".", 1)[0].replace("_", " ").replace("-", " ")
+        url = f"{base}{router.prefix}/media/{mid}.mp4"
+        c = MkCreative(app_id=APP_ID, name=title[:120], type="video", audience=audience, angle="owner upload", hook=note[:300] or None,
+                       file_url=url, sha256=None, rights_ok=True, status="ready", created_by=who,
+                       brief_json=json.dumps({"source": "upload", "note": note[:1000], "media_id": mid, "ad": {"primary_text": "", "headline": "Build my first week free", "cta": "SIGN_UP"}}))
+        db.add(c)
+        db.flush()
+        caps = producer.captions_for(db, title, note, audience)
+        for pl in platforms:
+            db.add(MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl,
+                          caption=caps.get(pl) or caps["facebook"], hashtags=s["post_hashtags"], status="drafted"))
+        db.commit()
+        made.append({"creative_id": c.id, "name": c.name, "url": url, "size": len(data)})
+    return {"ok": True, "uploaded": made}
+
+
+@router.get("/media/{mid}.mp4", include_in_schema=False)
+def media_get(mid: str, request: Request, db: DBSession = Depends(get_db)):
+    """Public by design (Meta fetches it); the id is unguessable. Supports Range for the player."""
+    m = db.query(MkMedia).filter(MkMedia.id == mid).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Not found")
+    data = m.data
+    total = len(data)
+    headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable", "Content-Disposition": f'inline; filename="{m.filename}"'}
+    rng = request.headers.get("range")
+    if rng and rng.startswith("bytes="):
+        try:
+            a, b = rng[6:].split("-", 1)
+            start = int(a) if a else max(0, total - int(b))
+            end = int(b) if (b and a) else total - 1
+            end = min(end, total - 1)
+            if start > end or start >= total:
+                return Response(status_code=416, headers={"Content-Range": f"bytes */{total}"})
+            chunk = data[start:end + 1]
+            headers.update({"Content-Range": f"bytes {start}-{end}/{total}", "Content-Length": str(len(chunk))})
+            return Response(content=chunk, status_code=206, media_type=m.mime, headers=headers)
+        except ValueError:
+            pass
+    headers["Content-Length"] = str(total)
+    return Response(content=data, media_type=m.mime, headers=headers)
+
+
+@router.delete("/media/{mid}")
+def media_delete(mid: str, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    m = db.query(MkMedia).filter(MkMedia.id == mid).first()
+    if not m:
+        raise HTTPException(status_code=404, detail="Not found")
+    for c in db.query(MkCreative).filter(MkCreative.file_url.like(f"%/media/{mid}.mp4")).all():
+        for p in db.query(MkPost).filter(MkPost.creative_id == c.id, MkPost.status.in_(("drafted", "rendered", "scheduled"))).all():
+            p.status = "rejected"
+        c.status = "retired"
+    db.delete(m)
+    db.commit()
+    return {"ok": True}
+
 
 
 @router.post("/posts/{pid}/reject")

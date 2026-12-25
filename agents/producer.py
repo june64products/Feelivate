@@ -165,3 +165,30 @@ def produce(db: DBSession, trigger: str = "schedule") -> Dict[str, Any]:
         r.summary = f"#{creative.id} {name} → waiting for render"
         return {"creative_id": creative.id, "base": base, "platforms": platforms}
     return {"creative_id": None}
+
+
+def captions_for(db: DBSession, title: str, note: str, audience: str, r=None) -> Dict[str, str]:
+    """Captions for a video the owner supplied. The model writes from the title/note inside the
+    allowed claims; without a model (or on a banned word) the audience bank is used."""
+    s = get_all(db)
+    brief = latest_brief(db)
+    allowed = json.loads(brief.allowed_claims) if brief and brief.allowed_claims else []
+    banned = json.loads(brief.banned_claims) if brief and brief.banned_claims else []
+    base = audience if audience in CAPTION_BANK else "habits"
+    fallback = CAPTION_BANK[base]
+    res = llm.ask(
+        "Write two social captions for a short vertical video about Feelivate (AI accountability partner: one goal, a locked "
+        "7-day plan, one task a day by email, a 60-second voice note at night, an honest Sunday report; free in early access). "
+        "Plain, direct, short sentences; no guarantees; nothing about the viewer's mental health; only the allowed claims; "
+        "never the banned words. Reply as JSON {\"caption_instagram\": \"≤300 chars, ends with: Free on feelivate.com\", "
+        "\"caption_facebook\": \"≤400 chars, ends with: Free on feelivate.com\"}\n"
+        + json.dumps({"video_title": title, "what_it_shows": note, "audience": audience, "allowed_claims": allowed, "banned": banned}),
+        model=str(s["llm_model"]), max_output_tokens=400, temperature=0.7,
+    )
+    if r:
+        r.usage(res)
+    ig = str((res or {}).get("caption_instagram") or "")[:600]
+    fb = str((res or {}).get("caption_facebook") or "")[:800]
+    if len(ig) < 40 or len(fb) < 40 or _banned_hit(ig + " " + fb, banned):
+        ig = fb = (note.strip()[:300] + ("\n\n" if note.strip() else "") + fallback) if note and len(note.strip()) > 20 else fallback
+    return {"instagram": ig, "facebook": fb}

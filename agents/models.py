@@ -6,7 +6,7 @@ without ever reading a person.
 """
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Float, Integer, String, Text, Boolean, UniqueConstraint, Index
+from sqlalchemy import Column, DateTime, Float, Integer, LargeBinary, String, Text, Boolean, UniqueConstraint, Index
 
 from .db import Base
 
@@ -256,6 +256,7 @@ class MkPost(Base):
     status = Column(String, default="drafted", index=True)
     approved_by = Column(String, nullable=True)
     approved_at = Column(DateTime, nullable=True)
+    scheduled_at = Column(DateTime, nullable=True, index=True)  # UTC; the publisher posts it at this time
     meta_container_id = Column(String, nullable=True)        # Instagram: the media container while it processes
     meta_post_id = Column(String, nullable=True)
     permalink = Column(String, nullable=True)
@@ -264,6 +265,22 @@ class MkPost(Base):
     meta_reply = Column(Text, nullable=True)
     created_at = Column(DateTime, default=_now)
     __table_args__ = (UniqueConstraint("creative_id", "platform", name="uq_mk_post_creative_platform"),)
+
+
+class MkMedia(Base):
+    """A video the owner dropped on the dashboard, kept in the database so no extra storage
+    account is needed. Served publicly at /api/media/<id>.mp4 (an unguessable id) because
+    Meta fetches the file from a URL when it posts."""
+    __tablename__ = "mk_media"
+    id = Column(String, primary_key=True)                    # uuid4 hex
+    app_id = Column(String, index=True, nullable=False, default="feelivate")
+    filename = Column(String, nullable=False)
+    mime = Column(String, default="video/mp4")
+    size = Column(Integer, default=0)
+    sha256 = Column(String, nullable=True)
+    data = Column(LargeBinary, nullable=False)
+    created_by = Column(String, nullable=True)
+    created_at = Column(DateTime, default=_now)
 
 
 class MkSetting(Base):

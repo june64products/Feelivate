@@ -53,7 +53,19 @@ export const api = {
   creativeUpdate: (id: number, body: any) => req<any>(`/creatives/${id}`, { method: 'POST', body: JSON.stringify(body) }),
   reports: () => req<any>('/reports'),
   posts: () => req<any>('/posts'),
-  postApprove: (id: number, caption?: string) => req<any>(`/posts/${id}/approve`, { method: 'POST', body: JSON.stringify({ caption }) }),
+  postApprove: (id: number, caption?: string, scheduledAt?: string | null) => req<any>(`/posts/${id}/approve`, { method: 'POST', body: JSON.stringify({ caption, scheduled_at: scheduledAt || null }) }),
+  bulkSchedule: (start: string, everyHours: number) => req<any>('/posts/bulk-schedule', { method: 'POST', body: JSON.stringify({ start, every_hours: everyHours }) }),
+  mediaDelete: (id: string) => req<any>(`/media/${id}`, { method: 'DELETE' }),
+  upload: (files: File[], note: string, audience: string, onProgress?: (pct: number) => void) => new Promise<any>((resolve, reject) => {
+    const s = getSession(); const fd = new FormData();
+    files.forEach((f) => fd.append('files', f, f.name)); fd.append('note', note); fd.append('audience', audience);
+    const x = new XMLHttpRequest(); x.open('POST', BASE + '/media');
+    if (s) { x.setRequestHeader('X-Agents-Key', s.key); x.setRequestHeader('X-Agents-Name', s.name); }
+    x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };
+    x.onload = () => { try { const j = JSON.parse(x.responseText); if (x.status >= 400) reject(new ApiError(x.status, typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail))); else resolve(j); } catch { reject(new ApiError(x.status, x.statusText)); } };
+    x.onerror = () => reject(new ApiError(0, 'Upload failed (network)'));
+    x.send(fd);
+  }),
   postReject: (id: number, note?: string) => req<any>(`/posts/${id}/reject`, { method: 'POST', body: JSON.stringify({ caption: note }) }),
   postEdit: (id: number, caption: string) => req<any>(`/posts/${id}`, { method: 'POST', body: JSON.stringify({ caption }) }),
   pageStatus: () => req<any>('/page-status'),
