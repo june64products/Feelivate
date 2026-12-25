@@ -56,7 +56,7 @@ def init_tables() -> None:
     Base.metadata.create_all(bind=engine)
     # create_all never alters an existing table; the few columns added later go here.
     from sqlalchemy import text
-    adds = [("mk_posts", "scheduled_at", "TIMESTAMP")]
+    adds = [("mk_posts", "scheduled_at", "TIMESTAMP"), ("mk_posts", "format", "VARCHAR")]
     with engine.begin() as con:
         for table, col, typ in adds:
             try:

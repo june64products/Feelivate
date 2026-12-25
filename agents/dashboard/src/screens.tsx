@@ -383,6 +383,8 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const [files, setFiles] = useState<File[]>([]);
   const [note, setNote] = useState('');
   const [audience, setAudience] = useState('habits');
+  const [kind, setKind] = useState<'feed' | 'story'>('feed');
+  const [carousel, setCarousel] = useState<'auto' | '0'>('auto');
   const [pct, setPct] = useState<number | null>(null);
   const [bulkStart, setBulkStart] = useState(nextSlot(19));
   const [bulkEvery, setBulkEvery] = useState(24);
@@ -391,14 +393,17 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   for (const p of data.posts) (byCreative[p.creative_id] ||= []).push(p);
   const groups = Object.values(byCreative).sort((a, b) => b[0].creative_id - a[0].creative_id);
   const waiting = data.posts.filter((p: any) => ['drafted', 'rendered'].includes(p.status)).length;
+  const waitingGroups = groups.filter((ps) => ps.some((p: any) => ['drafted', 'rendered'].includes(p.status))).length;
   const scheduled = data.posts.filter((p: any) => p.status === 'scheduled').length;
+  const imgCount = files.filter((f) => f.type.startsWith('image/')).length;
   const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); try { await fn(); show(msg); reload(); onChange(); } catch (e: any) { show(e.message, true); } finally { setBusy(false); } };
   const doUpload = async () => {
     if (!files.length) return;
     setBusy(true); setPct(0);
-    try { const r = await api.upload(files, note, audience, setPct); show(`${r.uploaded.length} video(s) uploaded — captions drafted, pick a time and say yes`); setFiles([]); setNote(''); reload(); onChange(); }
+    try { const r = await api.upload(files, note, audience, kind, carousel, setPct); show(`${r.uploaded.length} post${r.uploaded.length === 1 ? '' : 's'} drafted — ${kind === 'story' ? 'pick a time and say yes' : 'read the caption, pick a time and say yes'}`); setFiles([]); setNote(''); reload(); onChange(); }
     catch (e: any) { show(e.message, true); } finally { setBusy(false); setPct(null); }
   };
+  const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story · 24 h' } as Record<string, string>)[f] || f;
   const approveAt = (p: any, now: boolean) => {
     const w = when[p.id] ?? '';
     const iso = now || !w ? null : new Date(w).toISOString();
@@ -414,44 +419,65 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
 
       {session.approver && (
         <div className="card section">
-          <h3>Drop videos here</h3>
+          <h3>Drop videos or images here</h3>
           <div className="form">
-            <label className="full">Video files (9:16 mp4, several at once is fine)
-              <input type="file" accept="video/*" multiple onChange={(e) => setFiles(Array.from(e.target.files || []))} style={{ padding: 8 }} />
+            <label className="full">Files (mp4 video, jpg/png images; several at once is fine)
+              <input type="file" accept="video/*,image/*" multiple onChange={(e) => setFiles(Array.from(e.target.files || []))} style={{ padding: 8 }} />
             </label>
-            <label>What it shows (helps the caption)<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. a student who plans on day one and quits by Wednesday" /></label>
-            <label>Audience<select value={audience} onChange={(e) => setAudience(e.target.value)}>{['students', 'pro', 'fitness', 'skills', 'founders', 'habits', 'exam', 'general'].map((a) => <option key={a}>{a}</option>)}</select></label>
+            <label>Post as<select value={kind} onChange={(e) => setKind(e.target.value as any)}>
+              <option value="feed">Feed post (video → Reel, images → image post)</option>
+              <option value="story">Story (24 hours, no caption)</option>
+            </select></label>
+            {kind === 'feed' && imgCount >= 2 ? (
+              <label>{imgCount} images<select value={carousel} onChange={(e) => setCarousel(e.target.value as any)}>
+                <option value="auto">One carousel (swipe through, up to 10)</option>
+                <option value="0">Separate posts, one per image</option>
+              </select></label>
+            ) : <label>Audience<select value={audience} onChange={(e) => setAudience(e.target.value)}>{['students', 'pro', 'fitness', 'skills', 'founders', 'habits', 'exam', 'general'].map((a) => <option key={a}>{a}</option>)}</select></label>}
+            <label className="full">What it shows (helps the caption){kind === 'story' ? <span className="muted"> — stories carry no caption; this is just a note for you</span> : null}<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. a student who plans on day one and quits by Wednesday" /></label>
           </div>
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%` : `Upload ${files.length || ''} video${files.length === 1 ? '' : 's'}`}</button>
+            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%` : `Upload ${files.length || ''} file${files.length === 1 ? '' : 's'}`}</button>
             {files.length > 0 && <span className="muted" style={{ fontSize: 12.5 }}>{files.map((f) => f.name).join(', ')}</span>}
           </div>
+          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Images are made Instagram-safe automatically (JPEG, padded to 4:5–1.91:1 for the feed or 9:16 for stories, never cropped). Facebook gets the same file as a photo post, album or story.</p>
         </div>
       )}
 
-      {session.approver && waiting > 1 && (
+      {session.approver && waitingGroups > 1 && (
         <div className="card section">
           <h3>Schedule everything waiting</h3>
           <div className="row">
             <label style={{ fontSize: 12.5 }}>First post<br /><input type="datetime-local" value={bulkStart} onChange={(e) => setBulkStart(e.target.value)} style={{ padding: 8, border: '1px solid var(--line-2)', borderRadius: 8 }} /></label>
             <label style={{ fontSize: 12.5 }}>then every<br /><select value={bulkEvery} onChange={(e) => setBulkEvery(+e.target.value)} style={{ padding: 8, border: '1px solid var(--line-2)', borderRadius: 8 }}>{[12, 24, 48, 72].map((h) => <option key={h} value={h}>{h === 24 ? '1 day' : h === 48 ? '2 days' : h === 72 ? '3 days' : '12 hours'}</option>)}</select></label>
-            <button className="btn sm" disabled={busy} onClick={() => act(() => api.bulkSchedule(new Date(bulkStart).toISOString(), bulkEvery), 'Scheduled — one video per slot, in upload order')}>Schedule {waiting / 2 | 0} video(s)</button>
+            <button className="btn sm" disabled={busy} onClick={() => act(() => api.bulkSchedule(new Date(bulkStart).toISOString(), bulkEvery), 'Scheduled — one post per slot, in upload order')}>Schedule {waitingGroups} post(s)</button>
           </div>
           <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Both platforms post at the same slot. Captions as drafted; edit any one below first if you want.</p>
         </div>
       )}
 
-      {!groups.length && <div className="card empty" style={{ marginTop: 12 }}>No videos yet. Drop one above.</div>}
+      {!groups.length && <div className="card empty" style={{ marginTop: 12 }}>Nothing yet. Drop a video or an image above.</div>}
       {groups.map((ps) => {
         const c = ps[0].creative;
         const ready = c?.status === 'ready' || c?.status === 'in_use';
+        const items: any[] = c?.items || [];
+        const firstIsImage = (items[0]?.kind || (c?.type === 'video' ? 'video' : 'image')) === 'image';
         return (
           <div className="card section postcard" key={c?.id || ps[0].id}>
             <div>
-              {ready && c.file_url ? <video className="video" src={c.file_url} controls playsInline preload="metadata" /> : (
+              {ready && c.file_url ? (firstIsImage
+                ? <img className="video" src={c.file_url} alt="" style={{ objectFit: 'contain', aspectRatio: ps[0].format === 'story' ? '9 / 16' : '4 / 5' }} />
+                : <video className="video" src={c.file_url} controls playsInline preload="metadata" />) : (
                 <div className="video" style={{ display: 'grid', placeItems: 'center', color: '#bbb', fontSize: 13, padding: 16, textAlign: 'center' }}>No file yet</div>
               )}
-              <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>{c?.audience}{c?.length_sec ? ` · ${Math.round(c.length_sec)}s` : ''} · uploaded {ps[0].date}</div>
+              {items.length > 1 && (
+                <div className="row" style={{ gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
+                  {items.map((it: any, i: number) => it.kind === 'image'
+                    ? <img key={i} src={it.url} alt="" style={{ width: 44, height: 55, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)' }} />
+                    : <video key={i} src={it.url} muted preload="metadata" style={{ width: 44, height: 55, objectFit: 'cover', borderRadius: 6, border: '1px solid var(--line)' }} />)}
+                </div>
+              )}
+              <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>{fmtLabel(ps[0].format)}{items.length > 1 ? ` · ${items.length} files` : ''} · {c?.audience}{c?.length_sec ? ` · ${Math.round(c.length_sec)}s` : ''} · uploaded {ps[0].date}</div>
               {session.approver && c?.brief?.media_id && ps.every((p: any) => !['published', 'publishing'].includes(p.status)) && (
                 <button className="ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => { if (confirm('Delete this video and its posts?')) act(() => api.mediaDelete(c.brief.media_id), 'Deleted'); }}>Delete</button>
               )}
@@ -463,10 +489,11 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                 return (
                   <div key={p.id} style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
                     <div className="row" style={{ justifyContent: 'space-between' }}>
-                      <b style={{ textTransform: 'capitalize' }}>{p.platform}</b>
+                      <b style={{ textTransform: 'capitalize' }}>{p.platform} <span className="muted" style={{ fontWeight: 500, fontSize: 12, textTransform: 'none' }}>· {fmtLabel(p.format)}</span></b>
                       <span>{statusPill(p.status)}{p.scheduled_at && p.status === 'scheduled' && <span className="muted" style={{ fontSize: 12 }}> · {new Date(p.scheduled_at).toLocaleString()}</span>}{p.permalink && <> <a href={p.permalink} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>open</a></>}</span>
                     </div>
-                    {editable ? <textarea className="caption" value={caps[p.id] ?? p.caption} onChange={(e) => setCaps({ ...caps, [p.id]: e.target.value })} /> : <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{p.caption}</div>}
+                    {p.format === 'story' ? <div className="muted" style={{ fontSize: 12.5 }}>Stories carry no caption. Visible for 24 hours.</div>
+                      : editable ? <textarea className="caption" value={caps[p.id] ?? p.caption} onChange={(e) => setCaps({ ...caps, [p.id]: e.target.value })} /> : <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{p.caption}</div>}
                     {p.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>{p.error}</div>}
                     {p.meta_reply?.dry_run && <div className="muted" style={{ fontSize: 12 }}>Dry run — would post: <code>{JSON.stringify(p.meta_reply.would)}</code></div>}
                     {editable && (

@@ -282,6 +282,62 @@ class PageClient:
         except Exception:
             return None
 
+    # ── Facebook: photo post, multi-photo (carousel) post, stories ────────────
+    def facebook_photo_post(self, image_url: str, caption: str) -> Dict[str, Any]:
+        if not self.page_id:
+            raise MetaNotConfigured("META_PAGE_ID is not set")
+        return self._post(f"{self.page_id}/photos", {"url": image_url, "caption": caption, "published": "true"})
+
+    def _facebook_photo_unpublished(self, image_url: str) -> str:
+        if not self.page_id:
+            raise MetaNotConfigured("META_PAGE_ID is not set")
+        return str(self._post(f"{self.page_id}/photos", {"url": image_url, "published": "false"}).get("id"))
+
+    def facebook_multi_photo_post(self, image_urls: List[str], message: str) -> Dict[str, Any]:
+        """Several photos in one Page post (what Facebook shows as a swipeable album)."""
+        ids = [self._facebook_photo_unpublished(u) for u in image_urls]
+        return self._post(f"{self.page_id}/feed", {"message": message, "attached_media": _json.dumps([{"media_fbid": i} for i in ids])})
+
+    def facebook_photo_story(self, image_url: str) -> Dict[str, Any]:
+        pid = self._facebook_photo_unpublished(image_url)
+        return self._post(f"{self.page_id}/photo_stories", {"photo_id": pid})
+
+    def facebook_video_story(self, video_url: str) -> Dict[str, Any]:
+        """Page video story: start → the Page pulls the file from our URL → finish."""
+        if not self.page_id:
+            raise MetaNotConfigured("META_PAGE_ID is not set")
+        start = self._post(f"{self.page_id}/video_stories", {"upload_phase": "start"})
+        vid = start.get("video_id")
+        upload_url = start.get("upload_url") or f"https://rupload.facebook.com/video-upload/v21.0/{vid}"
+        _check(requests.post(upload_url, headers={"Authorization": f"OAuth {self.token}", "file_url": video_url}, timeout=180))
+        reply = self._post(f"{self.page_id}/video_stories", {"upload_phase": "finish", "video_id": vid})
+        reply.setdefault("video_id", vid)
+        return reply
+
+    # ── Instagram: image, carousel, story containers (publish as for reels) ──
+    def instagram_create_image(self, image_url: str, caption: str) -> Dict[str, Any]:
+        if not self.ig_user_id:
+            raise MetaNotConfigured("META_IG_USER_ID is not set")
+        return self._post(f"{self.ig_user_id}/media", {"image_url": image_url, "caption": caption[:2200]})
+
+    def instagram_create_carousel_item(self, url: str, is_video: bool = False) -> Dict[str, Any]:
+        if not self.ig_user_id:
+            raise MetaNotConfigured("META_IG_USER_ID is not set")
+        d: Dict[str, Any] = {"is_carousel_item": "true"}
+        if is_video:
+            d.update({"media_type": "VIDEO", "video_url": url})
+        else:
+            d["image_url"] = url
+        return self._post(f"{self.ig_user_id}/media", d)
+
+    def instagram_create_carousel(self, children_ids: List[str], caption: str) -> Dict[str, Any]:
+        return self._post(f"{self.ig_user_id}/media", {"media_type": "CAROUSEL", "children": ",".join(children_ids), "caption": caption[:2200]})
+
+    def instagram_create_story(self, url: str, is_video: bool = False) -> Dict[str, Any]:
+        if not self.ig_user_id:
+            raise MetaNotConfigured("META_IG_USER_ID is not set")
+        return self._post(f"{self.ig_user_id}/media", {"media_type": "STORIES", ("video_url" if is_video else "image_url"): url})
+
 
 def page_client(page_id: Optional[str] = None, ig_user_id: Optional[str] = None) -> PageClient:
     return PageClient(page_id, ig_user_id)

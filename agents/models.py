@@ -251,6 +251,7 @@ class MkPost(Base):
     creative_id = Column(Integer, index=True, nullable=False)
     date = Column(String, nullable=False, index=True)        # the day it was made for (account zone)
     platform = Column(String, nullable=False)                # instagram | facebook
+    format = Column(String, default="auto")                  # auto | reel | video | image | carousel | story
     caption = Column(Text, nullable=False)
     hashtags = Column(Text, nullable=True)
     status = Column(String, default="drafted", index=True)

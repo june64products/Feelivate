@@ -9,10 +9,11 @@ started in a background thread after a saved yes.
 """
 import hmac
 import json
+import mimetypes
 import os
 import threading
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import hashlib
 import uuid
@@ -456,14 +457,14 @@ def creative_rendered(cid: int, body: RenderedIn, who: str = Depends(viewer), db
 def _post_dict(p: MkPost, c: Optional[MkCreative]) -> Dict[str, Any]:
     brief = json.loads(c.brief_json) if c and c.brief_json else {}
     return {"id": p.id, "creative_id": p.creative_id, "date": p.date, "platform": p.platform, "caption": p.caption,
-            "hashtags": p.hashtags, "status": p.status, "approved_by": p.approved_by,
+            "format": publisher.format_of(p, c), "hashtags": p.hashtags, "status": p.status, "approved_by": p.approved_by,
             "scheduled_at": p.scheduled_at.isoformat() + "Z" if p.scheduled_at else None,
             "approved_at": p.approved_at.isoformat() if p.approved_at else None,
             "published_at": p.published_at.isoformat() if p.published_at else None,
             "permalink": p.permalink, "meta_post_id": p.meta_post_id, "error": p.error,
             "meta_reply": json.loads(p.meta_reply) if p.meta_reply else None,
-            "creative": {"id": c.id, "name": c.name, "status": c.status, "file_url": c.file_url, "hook": c.hook,
-                         "audience": c.audience, "length_sec": c.length_sec, "brief": brief} if c else None}
+            "creative": {"id": c.id, "name": c.name, "type": c.type, "status": c.status, "file_url": c.file_url, "hook": c.hook,
+                         "audience": c.audience, "length_sec": c.length_sec, "items": publisher.items_of(c), "brief": brief} if c else None}
 
 
 @router.get("/posts")
@@ -541,14 +542,62 @@ def bulk_schedule(body: BulkScheduleIn, who: str = Depends(approver), db: DBSess
 # ── media: videos the owner drops on the dashboard ──────────────────────────
 
 MAX_UPLOAD = int(os.getenv("MK_MAX_UPLOAD_MB", "200")) * 1024 * 1024
+IMG_MAX_BYTES = 8 * 1024 * 1024          # Instagram's limit for an image
+
+
+def _prep_image(data: bytes, mime: str, kind: str) -> Tuple[bytes, str]:
+    """Make an image Meta accepts: JPEG, upright, inside the ratio limits (feed 4:5 … 1.91:1,
+    story 9:16 — padded on a dark canvas, never cropped), at most 1440 px wide and 8 MB.
+    Without Pillow the file is stored as it came."""
+    try:
+        import io
+        from PIL import Image, ImageOps
+    except Exception:
+        return data, mime
+    try:
+        im = Image.open(io.BytesIO(data))
+        im = ImageOps.exif_transpose(im)
+        if im.mode != "RGB":
+            if im.mode in ("RGBA", "LA", "P"):
+                rgba = im.convert("RGBA")
+                bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                bg.paste(rgba, mask=rgba.split()[-1])
+                im = bg
+            else:
+                im = im.convert("RGB")
+        w, h = im.size
+        ratio = w / h
+        lo, hi = (9 / 16, 9 / 16) if kind == "story" else (0.8, 1.91)
+        if ratio < lo * 0.995 or ratio > hi * 1.005:
+            target = lo if ratio < lo else hi
+            W, H = (int(round(h * target)), h) if ratio < target else (w, int(round(w / target)))
+            canvas = Image.new("RGB", (W, H), (17, 17, 17))
+            canvas.paste(im, ((W - w) // 2, (H - h) // 2))
+            im = canvas
+        if im.size[0] > 1440:
+            im = im.resize((1440, int(round(im.size[1] * 1440 / im.size[0]))), Image.LANCZOS)
+        q = 90
+        while True:
+            buf = io.BytesIO()
+            im.save(buf, "JPEG", quality=q, optimize=True)
+            out = buf.getvalue()
+            if len(out) <= IMG_MAX_BYTES or q <= 50:
+                return out, "image/jpeg"
+            q -= 10
+    except Exception:
+        return data, mime
 
 
 @router.post("/media")
 async def media_upload(request: Request, files: List[UploadFile] = File(...), note: str = Form(""), audience: str = Form("habits"),
+                       kind: str = Form("feed"), carousel: str = Form("auto"),
                        who: str = Depends(approver), db: DBSession = Depends(get_db)):
-    """Upload one or more videos. Each becomes a ready creative (rights ok — you own it) with a
-    drafted post per platform and a caption to review. The file is kept in the database and
-    served at a public, unguessable URL that Meta can fetch."""
+    """Upload videos and/or images. Feed: a video → Reel (Instagram) + video post (Facebook); one
+    image → image post; 2–10 images in one drop → one carousel (or separate posts). Story: every
+    file → a story on both platforms. Each becomes a ready creative (rights ok — you own it) with a
+    drafted post per platform. Files are kept in the database and served at public, unguessable
+    URLs that Meta fetches."""
+    kind = "story" if (kind or "").lower() == "story" else "feed"
     s = cfg.get_all(db)
     platforms = [x.strip() for x in str(s["post_platforms"]).split(",") if x.strip()]
     # Public base of THIS app: scheme + host + the mount prefix. request.base_url drops the
@@ -557,38 +606,77 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
     local = host.split(":")[0] in ("localhost", "127.0.0.1", "0.0.0.0", "testserver")
     scheme = request.url.scheme if local else "https"     # the platform always serves https publicly; Meta needs https
     base = os.getenv("MK_PUBLIC_URL", "").rstrip("/") or f"{scheme}://{host}{request.scope.get('root_path', '')}"
-    made = []
+    stored: List[Dict[str, Any]] = []
     for f in files:
         data = await f.read()
         if not data:
             continue
         if len(data) > MAX_UPLOAD:
             raise HTTPException(status_code=413, detail=f"{f.filename} is over {MAX_UPLOAD // (1024 * 1024)} MB")
-        mime = f.content_type or "video/mp4"
-        if not mime.startswith("video/"):
-            raise HTTPException(status_code=400, detail=f"{f.filename}: only video files")
+        name = f.filename or "file"
+        mime = (f.content_type or "").lower() or (mimetypes.guess_type(name)[0] or "")
+        if mime.startswith("video/"):
+            fkind, ext = "video", "mp4"
+        elif mime.startswith("image/"):
+            data, mime = _prep_image(data, mime, kind)
+            if len(data) > IMG_MAX_BYTES:
+                raise HTTPException(status_code=413, detail=f"{name}: an image must be under 8 MB")
+            fkind, ext = "image", ("jpg" if mime == "image/jpeg" else (mime.split("/")[-1] or "img"))
+        else:
+            raise HTTPException(status_code=400, detail=f"{name}: only video or image files")
         mid = uuid.uuid4().hex
-        db.add(MkMedia(id=mid, app_id=APP_ID, filename=f.filename or "video.mp4", mime=mime, size=len(data),
+        db.add(MkMedia(id=mid, app_id=APP_ID, filename=name, mime=mime, size=len(data),
                        sha256=hashlib.sha256(data).hexdigest(), data=data, created_by=who))
-        title = (f.filename or "video").rsplit(".", 1)[0].replace("_", " ").replace("-", " ")
-        url = f"{base}{router.prefix}/media/{mid}.mp4"
-        c = MkCreative(app_id=APP_ID, name=title[:120], type="video", audience=audience, angle="owner upload", hook=note[:300] or None,
-                       file_url=url, sha256=None, rights_ok=True, status="ready", created_by=who,
-                       brief_json=json.dumps({"source": "upload", "note": note[:1000], "media_id": mid, "ad": {"primary_text": "", "headline": "Build my first week free", "cta": "SIGN_UP"}}))
+        stored.append({"media_id": mid, "url": f"{base}{router.prefix}/media/{mid}.{ext}", "kind": fkind, "mime": mime, "name": name})
+    if not stored:
+        raise HTTPException(status_code=400, detail="no files")
+
+    def title_of(x: Dict[str, Any]) -> str:
+        return (x["name"].rsplit(".", 1)[0].replace("_", " ").replace("-", " ").strip() or x["kind"])[:120]
+
+    images = [x for x in stored if x["kind"] == "image"]
+    videos = [x for x in stored if x["kind"] == "video"]
+    groups: List[Tuple[str, str, List[Dict[str, Any]], str]] = []      # creative type, post format, files, title
+    if kind == "story":
+        for x in stored:
+            groups.append((x["kind"], "story", [x], title_of(x)))
+    else:
+        for v in videos:
+            groups.append(("video", "auto", [v], title_of(v)))
+        one = (carousel or "auto").lower() in ("auto", "1", "true", "yes", "carousel")
+        if images and one and len(images) > 10:
+            raise HTTPException(status_code=400, detail="a carousel takes at most 10 images — select fewer, or choose separate posts")
+        if len(images) >= 2 and one:
+            groups.append(("carousel", "carousel", images, f"{title_of(images[0])} (+{len(images) - 1})"[:120]))
+        else:
+            for im in images:
+                groups.append(("image", "image", [im], title_of(im)))
+
+    made = []
+    for ctype, fmt, items, title in groups:
+        c = MkCreative(app_id=APP_ID, name=title, type=ctype, audience=audience, angle="owner upload", hook=note[:300] or None,
+                       file_url=items[0]["url"], sha256=None, rights_ok=True, status="ready", created_by=who,
+                       brief_json=json.dumps({"source": "upload", "kind": kind, "note": note[:1000],
+                                              "media_id": items[0]["media_id"], "media_ids": [i["media_id"] for i in items],
+                                              "items": [{"url": i["url"], "kind": i["kind"], "mime": i["mime"], "media_id": i["media_id"]} for i in items],
+                                              "ad": {"primary_text": "", "headline": "Build my first week free", "cta": "SIGN_UP"}}))
         db.add(c)
         db.flush()
-        caps = producer.captions_for(db, title, note, audience)
+        caps = producer.captions_for(db, title, note, audience, media=("story" if fmt == "story" else ctype))
         for pl in platforms:
-            db.add(MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl,
-                          caption=caps.get(pl) or caps["facebook"], hashtags=s["post_hashtags"], status="drafted"))
+            db.add(MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl, format=fmt,
+                          caption=caps.get(pl) or caps.get("facebook") or "", hashtags=("" if fmt == "story" else s["post_hashtags"]),
+                          status="drafted"))
         db.commit()
-        made.append({"creative_id": c.id, "name": c.name, "url": url, "size": len(data)})
+        made.append({"creative_id": c.id, "name": c.name, "type": ctype, "format": fmt, "files": len(items), "url": c.file_url})
     return {"ok": True, "uploaded": made}
 
 
-@router.get("/media/{mid}.mp4", include_in_schema=False)
-def media_get(mid: str, request: Request, db: DBSession = Depends(get_db)):
-    """Public by design (Meta fetches it); the id is unguessable. Supports Range for the player."""
+@router.get("/media/{name}", include_in_schema=False)
+def media_get(name: str, request: Request, db: DBSession = Depends(get_db)):
+    """Public by design (Meta fetches it); the id is unguessable. Supports Range for the player.
+    The extension in the URL is cosmetic (…/<id>.mp4, …/<id>.jpg); the stored mime type is served."""
+    mid = name.split(".", 1)[0]
     m = db.query(MkMedia).filter(MkMedia.id == mid).first()
     if not m:
         raise HTTPException(status_code=404, detail="Not found")
@@ -618,13 +706,22 @@ def media_delete(mid: str, who: str = Depends(approver), db: DBSession = Depends
     m = db.query(MkMedia).filter(MkMedia.id == mid).first()
     if not m:
         raise HTTPException(status_code=404, detail="Not found")
-    for c in db.query(MkCreative).filter(MkCreative.file_url.like(f"%/media/{mid}.mp4")).all():
+    gone = {mid}
+    # every creative built on this file (a carousel lists all its files) is retired with its waiting posts
+    for c in db.query(MkCreative).filter((MkCreative.brief_json.like(f"%{mid}%")) | (MkCreative.file_url.like(f"%/media/{mid}.%"))).all():
         for p in db.query(MkPost).filter(MkPost.creative_id == c.id, MkPost.status.in_(("drafted", "rendered", "scheduled"))).all():
             p.status = "rejected"
         c.status = "retired"
-    db.delete(m)
+        try:
+            gone.update(json.loads(c.brief_json or "{}").get("media_ids") or [])
+        except Exception:
+            pass
+    for g in gone:
+        row = db.query(MkMedia).filter(MkMedia.id == g).first()
+        if row:
+            db.delete(row)
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "deleted": len(gone)}
 
 
 

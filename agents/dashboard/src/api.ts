@@ -56,9 +56,10 @@ export const api = {
   postApprove: (id: number, caption?: string, scheduledAt?: string | null) => req<any>(`/posts/${id}/approve`, { method: 'POST', body: JSON.stringify({ caption, scheduled_at: scheduledAt || null }) }),
   bulkSchedule: (start: string, everyHours: number) => req<any>('/posts/bulk-schedule', { method: 'POST', body: JSON.stringify({ start, every_hours: everyHours }) }),
   mediaDelete: (id: string) => req<any>(`/media/${id}`, { method: 'DELETE' }),
-  upload: (files: File[], note: string, audience: string, onProgress?: (pct: number) => void) => new Promise<any>((resolve, reject) => {
+  upload: (files: File[], note: string, audience: string, kind: 'feed' | 'story', carousel: 'auto' | '0', onProgress?: (pct: number) => void) => new Promise<any>((resolve, reject) => {
     const s = getSession(); const fd = new FormData();
     files.forEach((f) => fd.append('files', f, f.name)); fd.append('note', note); fd.append('audience', audience);
+    fd.append('kind', kind); fd.append('carousel', carousel);
     const x = new XMLHttpRequest(); x.open('POST', BASE + '/media');
     if (s) { x.setRequestHeader('X-Agents-Key', s.key); x.setRequestHeader('X-Agents-Name', s.name); }
     x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(Math.round((e.loaded / e.total) * 100)); };

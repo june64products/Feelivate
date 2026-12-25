@@ -167,22 +167,30 @@ def produce(db: DBSession, trigger: str = "schedule") -> Dict[str, Any]:
     return {"creative_id": None}
 
 
-def captions_for(db: DBSession, title: str, note: str, audience: str, r=None) -> Dict[str, str]:
-    """Captions for a video the owner supplied. The model writes from the title/note inside the
-    allowed claims; without a model (or on a banned word) the audience bank is used."""
+_MEDIA_WORDS = {"video": "a short vertical video", "image": "a single image post", "carousel": "a swipeable carousel of images",
+                "story": "a 24-hour story"}
+
+
+def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, media: str = "video") -> Dict[str, str]:
+    """Captions for a file the owner supplied (video, image, carousel). The model writes from the
+    title/note inside the allowed claims; without a model (or on a banned word) the audience bank
+    is used. Stories carry no caption on either platform, so they get an empty one."""
+    if media == "story":
+        return {"instagram": "", "facebook": ""}
     s = get_all(db)
     brief = latest_brief(db)
     allowed = json.loads(brief.allowed_claims) if brief and brief.allowed_claims else []
     banned = json.loads(brief.banned_claims) if brief and brief.banned_claims else []
     base = audience if audience in CAPTION_BANK else "habits"
     fallback = CAPTION_BANK[base]
+    what = _MEDIA_WORDS.get(media, _MEDIA_WORDS["video"])
     res = llm.ask(
-        "Write two social captions for a short vertical video about Feelivate (AI accountability partner: one goal, a locked "
+        f"Write two social captions for {what} about Feelivate (AI accountability partner: one goal, a locked "
         "7-day plan, one task a day by email, a 60-second voice note at night, an honest Sunday report; free in early access). "
         "Plain, direct, short sentences; no guarantees; nothing about the viewer's mental health; only the allowed claims; "
         "never the banned words. Reply as JSON {\"caption_instagram\": \"≤300 chars, ends with: Free on feelivate.com\", "
         "\"caption_facebook\": \"≤400 chars, ends with: Free on feelivate.com\"}\n"
-        + json.dumps({"video_title": title, "what_it_shows": note, "audience": audience, "allowed_claims": allowed, "banned": banned}),
+        + json.dumps({"title": title, "what_it_shows": note, "media": media, "audience": audience, "allowed_claims": allowed, "banned": banned}),
         model=str(s["llm_model"]), max_output_tokens=400, temperature=0.7,
     )
     if r:
