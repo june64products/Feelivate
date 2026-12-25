@@ -1,9 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, getSession, setSession, type Session } from './api';
 import { Confirm, useToast } from './ui';
-import { Today, Agents, Approvals, Ads, Tests, Ideas, Creatives, Reports, Settings } from './screens';
+import { Today, Agents, Approvals, Ads, Tests, Ideas, Creatives, Reports, Settings, Posting } from './screens';
 
-const TABS = ['Today', 'Agents', 'Approvals', 'Ads', 'Tests', 'Ideas', 'Creatives', 'Reports', 'Settings'] as const;
+// Two departments share one team screen: Ads (money, approvals, tests) and Posting (today's video, the feed).
+const GROUPS: { label: string; tabs: readonly string[] }[] = [
+  { label: '', tabs: ['Today', 'Agents'] },
+  { label: 'Ads', tabs: ['Approvals', 'Ads', 'Tests'] },
+  { label: 'Posting', tabs: ['Posting', 'Creatives'] },
+  { label: '', tabs: ['Ideas', 'Reports', 'Settings'] },
+];
+const TABS = ['Today', 'Agents', 'Approvals', 'Ads', 'Tests', 'Posting', 'Creatives', 'Ideas', 'Reports', 'Settings'] as const;
 type Tab = typeof TABS[number];
 
 export default function App() {
@@ -11,6 +18,7 @@ export default function App() {
   const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('agency_tab') as Tab) || 'Today');
   const [health, setHealth] = useState<any>(null);
   const [pending, setPending] = useState(0);
+  const [postsWaiting, setPostsWaiting] = useState(0);
   const [stopArm, setStopArm] = useState(false);
   const { toast, show } = useToast();
 
@@ -25,6 +33,7 @@ export default function App() {
     try { setHealth(await api.health()); } catch { /* offline */ }
     if (getSession()) {
       try { const p = await api.proposals('proposed'); setPending(p.proposals.length); } catch { /* ignore */ }
+      try { const p = await api.posts(); setPostsWaiting(p.posts.filter((x: any) => x.status === 'rendered').length); } catch { /* ignore */ }
     }
   }, []);
   useEffect(() => { refreshHealth(); const id = setInterval(refreshHealth, 15000); return () => clearInterval(id); }, [refreshHealth, session]);
@@ -48,10 +57,17 @@ export default function App() {
       <header className="top">
         <div className="brand"><img src="/favicon.png" alt="" />Marketing agents</div>
         <nav className="tabs">
-          {TABS.map((t) => (
-            <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t)}>
-              {t}{t === 'Approvals' && pending > 0 && <span className="n">{pending}</span>}
-            </button>
+          {GROUPS.map((g, gi) => (
+            <span key={gi} className="group">
+              {g.label && <span className="glabel">{g.label}</span>}
+              {g.tabs.map((t) => (
+                <button key={t} className={t === tab ? 'on' : ''} onClick={() => setTab(t as Tab)}>
+                  {t}
+                  {t === 'Approvals' && pending > 0 && <span className="n">{pending}</span>}
+                  {t === 'Posting' && postsWaiting > 0 && <span className="n">{postsWaiting}</span>}
+                </button>
+              ))}
+            </span>
           ))}
         </nav>
         <div className="spacer" />
@@ -67,6 +83,7 @@ export default function App() {
         {tab === 'Approvals' && <Approvals session={session} show={show} onChange={refreshHealth} />}
         {tab === 'Ads' && <Ads />}
         {tab === 'Tests' && <Tests session={session} show={show} />}
+        {tab === 'Posting' && <Posting session={session} show={show} onChange={refreshHealth} />}
         {tab === 'Ideas' && <Ideas session={session} show={show} />}
         {tab === 'Creatives' && <Creatives session={session} show={show} />}
         {tab === 'Reports' && <Reports />}

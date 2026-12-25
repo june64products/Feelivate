@@ -20,6 +20,14 @@ code { font: 12.5px var(--mono); background: rgba(18,18,18,.06); padding: 1px 5p
 .top .tabs button { background: transparent; color: #cfcfcf; border: none; padding: 7px 11px; border-radius: 8px; font-weight: 600; }
 .top .tabs button.on { background: #2a2a2a; color: #fff; }
 .top .tabs button .n { display: inline-block; min-width: 18px; padding: 0 5px; margin-left: 6px; border-radius: 9px; background: var(--accent); color: #111; font-size: 11px; font-weight: 800; text-align: center; }
+.top .tabs .group { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 2px; border-radius: 10px; }
+.top .tabs .group + .group { margin-left: 6px; border-left: 1px solid #333; padding-left: 8px; }
+.top .tabs .glabel { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: #8a8a8a; font-weight: 800; margin: 0 4px 0 2px; }
+.video { width: 100%; max-width: 300px; aspect-ratio: 9 / 16; background: #111; border-radius: 14px; object-fit: cover; display: block; }
+.postcard { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+@media (max-width: 760px) { .postcard { grid-template-columns: 1fr; } .video { max-width: 100%; } }
+.caption { width: 100%; min-height: 110px; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 10px; font: 13.5px/1.5 var(--sans); background: #fff; resize: vertical; }
+.dept { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink-3); font-weight: 800; margin: 18px 0 8px; }
 .top .spacer { flex: 1; }
 .top .who { color: #bdbdbd; font-size: 12.5px; }
 .top .who b { color: #fff; }

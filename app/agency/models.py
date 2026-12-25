@@ -237,6 +237,35 @@ class MkAgentEvent(Base):
     data = Column(Text, nullable=True)                   # JSON, small
 
 
+class MkPost(Base):
+    """Posting department: one organic post per video per platform.
+
+    drafted → rendered (video ready, waiting for a yes) → approved → publishing →
+    published | failed | rejected. The person sees the video on the dashboard
+    before saying yes; nothing is posted without that yes (or the auto_publish
+    setting, which only an approver can switch on).
+    """
+    __tablename__ = "mk_posts"
+    id = Column(Integer, primary_key=True)
+    app_id = Column(String, index=True, nullable=False, default="feelivate")
+    creative_id = Column(Integer, index=True, nullable=False)
+    date = Column(String, nullable=False, index=True)        # the day it was made for (account zone)
+    platform = Column(String, nullable=False)                # instagram | facebook
+    caption = Column(Text, nullable=False)
+    hashtags = Column(Text, nullable=True)
+    status = Column(String, default="drafted", index=True)
+    approved_by = Column(String, nullable=True)
+    approved_at = Column(DateTime, nullable=True)
+    meta_container_id = Column(String, nullable=True)        # Instagram: the media container while it processes
+    meta_post_id = Column(String, nullable=True)
+    permalink = Column(String, nullable=True)
+    published_at = Column(DateTime, nullable=True)
+    error = Column(Text, nullable=True)
+    meta_reply = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=_now)
+    __table_args__ = (UniqueConstraint("creative_id", "platform", name="uq_mk_post_creative_platform"),)
+
+
 class MkSetting(Base):
     """Rules and limits that may change without new code."""
     __tablename__ = "mk_settings"

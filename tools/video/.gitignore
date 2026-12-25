@@ -15,3 +15,7 @@ _vo/
 *_io.json
 *_fl.json
 *_rp.json
+.worker.env
+out/
+worker.log
+brief-*.json

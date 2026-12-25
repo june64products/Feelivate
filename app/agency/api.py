@@ -19,9 +19,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
 
 from ..database import get_db
-from . import analyst, brief as brief_mod, checker, llm, manager, meta_api, pipeline, runner, scheduler, settings as cfg
+from . import analyst, brief as brief_mod, checker, llm, manager, meta_api, pipeline, publisher, runner, scheduler, settings as cfg
 from .clock import today, yesterday
-from .models import (MkAd, MkAgentEvent, MkAgentRun, MkCreative, MkExperiment, MkProposal, MkReport, MkSignup,
+from .models import (MkAd, MkAgentEvent, MkAgentRun, MkCreative, MkExperiment, MkPost, MkProposal, MkReport, MkSignup,
                      MkTrendIdea)
 from .settings import APP_ID, ensure_app
 
@@ -73,8 +73,8 @@ def login(body: LoginIn, db: DBSession = Depends(get_db)):
 def health(db: DBSession = Depends(get_db)):
     app = ensure_app(db)
     return {
-        "ok": True, "app": app.name, "runner_mode": runner.mode(),
-        "meta_read": meta_api.read_configured(), "meta_write": meta_api.write_configured(),
+        "ok": True, "app": app.name, "runner_mode": runner.mode(), "publish_mode": publisher.mode(),
+        "meta_read": meta_api.read_configured(), "meta_write": meta_api.write_configured(), "meta_page": meta_api.page_configured(),
         "llm_key": llm.available(), "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch),
         "account": app.meta_ad_account_id, "time_zone": app.time_zone, "today": today(db).isoformat(),
         "dashboard_locked": not bool(_passphrase()),
@@ -137,13 +137,15 @@ def _run_dict(r: MkAgentRun) -> Dict[str, Any]:
 
 
 AGENT_INFO = {
-    "collector": {"title": "Collector", "does": "Pulls 7 days of ad results and the app's sign-ups. Code only.", "when": "Daily 06:30"},
-    "checker": {"title": "Tracking checker", "does": "Are the numbers true? Compares Meta's sign-ups with the app's.", "when": "Daily 06:45"},
-    "analyst": {"title": "Analyst", "does": "Labels each ad: working, not working, too early — with a reason.", "when": "Daily 07:00 · weekly"},
-    "manager": {"title": "Manager", "does": "Writes the one-page report and lists the changes that need a yes.", "when": "Daily 07:20"},
-    "scout": {"title": "Trend scout", "does": "What do others do? Ideas, always with a source link.", "when": "Mondays"},
-    "planner": {"title": "Creative planner", "does": "Picks one test for the week and writes the next video brief.", "when": "Mondays"},
-    "runner": {"title": "Ads runner", "does": "Does approved work in Meta. Code only; the only part that can spend.", "when": "After a yes"},
+    "collector": {"dept": "ads", "title": "Collector", "does": "Pulls 7 days of ad results and the app's sign-ups. Code only.", "when": "Daily 06:30"},
+    "checker": {"dept": "ads", "title": "Tracking checker", "does": "Are the numbers true? Compares Meta's sign-ups with the app's.", "when": "Daily 06:45"},
+    "analyst": {"dept": "ads", "title": "Analyst", "does": "Labels each ad: working, not working, too early — with a reason.", "when": "Daily 07:00 · weekly"},
+    "manager": {"dept": "ads", "title": "Manager", "does": "Writes the one-page report and lists the ad changes that need a yes.", "when": "Daily 07:20"},
+    "runner": {"dept": "ads", "title": "Ads runner", "does": "Does approved ad work in Meta. Code only; the only part that can spend.", "when": "After a yes"},
+    "producer": {"dept": "posting", "title": "Video producer", "does": "Writes today's new video: a fresh opening, voice-over lines and captions. The Mac renders it.", "when": "Daily 05:30"},
+    "publisher": {"dept": "posting", "title": "Publisher", "does": "Posts the approved video to the Facebook Page and Instagram. Code only.", "when": "After a yes"},
+    "scout": {"dept": "shared", "title": "Trend scout", "does": "What do others do? Ideas, always with a source link.", "when": "Mondays"},
+    "planner": {"dept": "shared", "title": "Creative planner", "does": "Picks one ad test for the week and writes its video brief.", "when": "Mondays"},
 }
 
 
@@ -153,7 +155,8 @@ def agents(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
     for name, info in AGENT_INFO.items():
         last = db.query(MkAgentRun).filter(MkAgentRun.agent == name).order_by(MkAgentRun.id.desc()).first()
         out.append({"name": name, **info, "running": bool(_running.get(name)), "last": _run_dict(last) if last else None})
-    return {"agents": out, "next_runs": scheduler.next_runs(), "runner_mode": runner.mode()}
+    return {"agents": out, "departments": pipeline.DEPARTMENTS, "next_runs": scheduler.next_runs(),
+            "runner_mode": runner.mode(), "publish_mode": publisher.mode()}
 
 
 def _bg(name: str, fn, *args):
@@ -177,6 +180,9 @@ def run_agent(name: str, who: str = Depends(approver)):
     if name == "weekly":
         _bg("weekly", pipeline.weekly, "manual")
         return {"started": "weekly"}
+    if name == "producer":
+        _bg("producer", pipeline.run_agent, "producer", f"manual:{who}")
+        return {"started": "producer"}
     if name not in pipeline.AGENTS:
         raise HTTPException(status_code=404, detail="Unknown agent")
     _bg(name, pipeline.run_agent, name, f"manual:{who}")
@@ -358,9 +364,117 @@ def _creative(c: MkCreative) -> Dict[str, Any]:
 
 
 @router.get("/creatives")
-def creatives(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
-    rows = db.query(MkCreative).filter(MkCreative.app_id == APP_ID).order_by(MkCreative.id.desc()).all()
+def creatives(status: Optional[str] = None, _: str = Depends(viewer), db: DBSession = Depends(get_db)):
+    q = db.query(MkCreative).filter(MkCreative.app_id == APP_ID)
+    if status:
+        q = q.filter(MkCreative.status == status)
+    rows = q.order_by(MkCreative.id.desc()).all()
     return {"creatives": [_creative(c) for c in rows]}
+
+
+class RenderedIn(BaseModel):
+    file_url: str
+    length_sec: Optional[float] = None
+    sha256: Optional[str] = None
+
+
+@router.post("/creatives/{cid}/rendered")
+def creative_rendered(cid: int, body: RenderedIn, who: str = Depends(viewer), db: DBSession = Depends(get_db)):
+    """The render worker reports a finished file (passphrase only, no approver needed)."""
+    c = db.query(MkCreative).filter(MkCreative.id == cid).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Not found")
+    c.file_url = body.file_url.strip()
+    c.length_sec = body.length_sec
+    c.sha256 = body.sha256
+    c.status = "ready"
+    db.commit()
+    n = publisher.on_rendered(db, cid)
+    # auto_publish: go now
+    for p in db.query(MkPost).filter(MkPost.creative_id == cid, MkPost.status == "approved").all():
+        _bg(f"publisher:{p.id}", _publish, p.id)
+    return {"ok": True, "posts_waiting": n, "status": c.status}
+
+
+# ── posting department ──────────────────────────────────────────────────────
+
+def _post_dict(p: MkPost, c: Optional[MkCreative]) -> Dict[str, Any]:
+    brief = json.loads(c.brief_json) if c and c.brief_json else {}
+    return {"id": p.id, "creative_id": p.creative_id, "date": p.date, "platform": p.platform, "caption": p.caption,
+            "hashtags": p.hashtags, "status": p.status, "approved_by": p.approved_by,
+            "approved_at": p.approved_at.isoformat() if p.approved_at else None,
+            "published_at": p.published_at.isoformat() if p.published_at else None,
+            "permalink": p.permalink, "meta_post_id": p.meta_post_id, "error": p.error,
+            "meta_reply": json.loads(p.meta_reply) if p.meta_reply else None,
+            "creative": {"id": c.id, "name": c.name, "status": c.status, "file_url": c.file_url, "hook": c.hook,
+                         "audience": c.audience, "length_sec": c.length_sec, "brief": brief} if c else None}
+
+
+@router.get("/posts")
+def posts(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
+    rows = db.query(MkPost).filter(MkPost.app_id == APP_ID).order_by(MkPost.id.desc()).limit(120).all()
+    cr = {c.id: c for c in db.query(MkCreative).filter(MkCreative.id.in_([p.creative_id for p in rows] or [0])).all()}
+    return {"posts": [_post_dict(p, cr.get(p.creative_id)) for p in rows], "publish_mode": publisher.mode(),
+            "page_configured": meta_api.page_configured(), "auto_publish": bool(cfg.get(db, "auto_publish"))}
+
+
+class PostIn(BaseModel):
+    caption: Optional[str] = None
+
+
+def _publish(pid: int):
+    from ..database import SessionLocal
+    db = SessionLocal()
+    try:
+        publisher.publish(db, pid)
+    finally:
+        db.close()
+
+
+@router.post("/posts/{pid}/approve")
+def post_approve(pid: int, body: PostIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    try:
+        p = publisher.approve(db, pid, who, body.caption)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    _bg(f"publisher:{pid}", _publish, pid)
+    return {"ok": True, "status": p.status, "publish_mode": publisher.mode()}
+
+
+@router.post("/posts/{pid}/reject")
+def post_reject(pid: int, body: PostIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    p = db.query(MkPost).filter(MkPost.id == pid).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Not found")
+    if p.status not in ("drafted", "rendered", "approved"):
+        raise HTTPException(status_code=409, detail=f"post is {p.status}")
+    p.status, p.approved_by, p.approved_at = "rejected", who, datetime.utcnow()
+    if body.caption:
+        p.error = f"rejected: {body.caption[:300]}"
+    db.commit()
+    return {"ok": True, "status": "rejected"}
+
+
+@router.post("/posts/{pid}")
+def post_edit(pid: int, body: PostIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    p = db.query(MkPost).filter(MkPost.id == pid).first()
+    if not p:
+        raise HTTPException(status_code=404, detail="Not found")
+    if body.caption is not None:
+        p.caption = body.caption.strip()[:2000]
+    db.commit()
+    return {"ok": True}
+
+
+@router.get("/page-status")
+def page_status(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
+    app = ensure_app(db)
+    if not meta_api.page_configured():
+        return {"ok": False, "reason": "META_PAGE_TOKEN and META_PAGE_ID / META_IG_USER_ID not set"}
+    try:
+        return {"ok": True, **meta_api.page_client(app.meta_page_id, os.getenv("META_IG_USER_ID")).me()}
+    except Exception as e:
+        return {"ok": False, "reason": str(e)[:300]}
 
 
 class CreativeIn(BaseModel):
@@ -427,8 +541,9 @@ def settings_get(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
                     "time_zone": app.time_zone, "meta_ad_account_id": app.meta_ad_account_id, "meta_pixel_id": app.meta_pixel_id,
                     "meta_page_id": app.meta_page_id, "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch)},
             "env": {"META_READ_TOKEN": meta_api.read_configured(), "META_WRITE_TOKEN": meta_api.write_configured(),
-                    "GEMINI_API_KEY": llm.available(), "RESEND_API_KEY": bool(os.getenv("RESEND_API_KEY")),
-                    "MK_RUNNER_MODE": runner.mode()}}
+                    "META_PAGE_TOKEN": meta_api.page_configured(), "GEMINI_API_KEY": llm.available(),
+                    "RESEND_API_KEY": bool(os.getenv("RESEND_API_KEY")),
+                    "MK_RUNNER_MODE": runner.mode(), "MK_PUBLISH_MODE": publisher.mode()}}
 
 
 class SettingIn(BaseModel):

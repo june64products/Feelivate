@@ -16,3 +16,9 @@ agents' Creative planner proposes is rendered here, on a Mac.
 Setup once: `python3 -m venv sv && sv/bin/pip install imageio-ffmpeg pillow numpy requests` and `npm i puppeteer-core@24`.
 Voice-over needs an ElevenLabs key in `.elevenlabs_key` (ignored by git). Frame folders are ~1 GB each; the
 scripts delete them after the cut.
+
+## Daily video (Posting department)
+`worker.py` is the Mac side of the daily post: every 10 minutes it asks the dashboard for new
+briefs (the producer writes one at 05:30), renders them, uploads the .mp4 to the storage bucket
+and reports the public URL back; the dashboard then shows the video and waits for a yes.
+Config in `.worker.env` (see the top of `worker.py`); keep it alive with the launchd plist.

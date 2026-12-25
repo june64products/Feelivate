@@ -137,25 +137,30 @@ export function Agents({ session, show }: { session: Session; show: Show }) {
           <button className="ghost sm" disabled={!session.approver || running.includes('weekly')} onClick={() => run('weekly')}>Run the weekly cycle</button>
         </div>
       </div>
-      <div className="grid g4" style={{ marginTop: 12 }}>
-        {ag?.agents?.map((a: any) => {
-          const live = a.running || running.includes(a.name);
-          return (
-            <div className="card agent" key={a.name}>
-              <div className="name"><span className={`dot ${live ? 'live' : a.last?.status || ''}`} />{a.title}</div>
-              <div className="sub" style={{ marginTop: 0 }}>{a.does}</div>
-              <div className="muted" style={{ fontSize: 12 }}>{a.when}</div>
-              <div style={{ fontSize: 12.5 }}>
-                {live ? <Pill kind="live">running now</Pill> : a.last ? <>{statusPill(a.last.status)} <span className="muted">{ago(a.last.ended_at || a.last.started_at)}</span></> : <Pill kind="mute">never ran</Pill>}
-              </div>
-              {a.last?.summary && <div style={{ fontSize: 12.5 }}>{a.last.summary}</div>}
-              {a.last?.error && <div style={{ fontSize: 12, color: 'var(--bad)' }}>{a.last.error}</div>}
-              {a.last?.cost > 0 && <div className="muted" style={{ fontSize: 11.5 }}>{a.last.model} · {a.last.tokens_in + a.last.tokens_out} tokens · ${a.last.cost.toFixed(4)}</div>}
-              {a.name !== 'runner' && <button className="ghost sm" style={{ alignSelf: 'flex-start' }} disabled={!session.approver || live} onClick={() => run(a.name)}>Run now</button>}
-            </div>
-          );
-        })}
-      </div>
+      {[['ads', 'Ads department · spends money only after a yes'], ['posting', 'Posting department · one new video a day, posted after a yes'], ['shared', 'Shared · ideas and the weekly test']].map(([dept, label]) => (
+        <div key={dept}>
+          <div className="dept">{label}</div>
+          <div className="grid g4">
+            {ag?.agents?.filter((a: any) => a.dept === dept).map((a: any) => {
+              const live = a.running || running.includes(a.name);
+              return (
+                <div className="card agent" key={a.name}>
+                  <div className="name"><span className={`dot ${live ? 'live' : a.last?.status || ''}`} />{a.title}</div>
+                  <div className="sub" style={{ marginTop: 0 }}>{a.does}</div>
+                  <div className="muted" style={{ fontSize: 12 }}>{a.when}</div>
+                  <div style={{ fontSize: 12.5 }}>
+                    {live ? <Pill kind="live">running now</Pill> : a.last ? <>{statusPill(a.last.status)} <span className="muted">{ago(a.last.ended_at || a.last.started_at)}</span></> : <Pill kind="mute">never ran</Pill>}
+                  </div>
+                  {a.last?.summary && <div style={{ fontSize: 12.5 }}>{a.last.summary}</div>}
+                  {a.last?.error && <div style={{ fontSize: 12, color: 'var(--bad)' }}>{a.last.error}</div>}
+                  {a.last?.cost > 0 && <div className="muted" style={{ fontSize: 11.5 }}>{a.last.model} · {a.last.tokens_in + a.last.tokens_out} tokens · ${a.last.cost.toFixed(4)}</div>}
+                  {a.name !== 'runner' && <button className="ghost sm" style={{ alignSelf: 'flex-start' }} disabled={!session.approver || live} onClick={() => run(a.name)}>Run now</button>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
       <div className="section grid g2">
         <div>
           <h2 style={{ fontSize: 16, margin: '0 0 10px' }}>What is happening <span className="hint" style={{ fontSize: 12.5, color: 'var(--ink-3)', fontWeight: 500 }}>every step, as it happens</span></h2>
@@ -356,6 +361,78 @@ export function Creatives({ session, show }: { session: Session; show: Show }) {
   );
 }
 
+// ── Posting (today's video, approve → post) ───────────────────────────────────
+
+export function Posting({ session, show, onChange }: { session: Session; show: Show; onChange: () => void }) {
+  const { data, reload } = usePoll(() => api.posts(), 6000);
+  const [caps, setCaps] = useState<Record<number, string>>({});
+  const [page, setPage] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  if (!data) return <p className="muted">Loading…</p>;
+  const byCreative: Record<number, any[]> = {};
+  for (const p of data.posts) (byCreative[p.creative_id] ||= []).push(p);
+  const groups = Object.values(byCreative).sort((a, b) => b[0].id - a[0].id);
+  const waiting = data.posts.filter((p: any) => p.status === 'rendered').length;
+  const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); try { await fn(); show(msg); reload(); onChange(); } catch (e: any) { show(e.message, true); } finally { setBusy(false); } };
+  const runProducer = () => act(() => api.run('producer'), 'Producer started — today’s brief in a few seconds; the Mac renders it');
+  return (
+    <>
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h2 style={{ margin: 0 }}>Today's video <span className="hint" style={{ fontSize: 13, color: 'var(--ink-3)', fontWeight: 500 }}>{waiting ? `${waiting} waiting for your yes` : 'nothing waiting'} · {data.publish_mode === 'live' ? 'posts go to Meta' : 'dry run: nothing is posted yet'}{data.auto_publish ? ' · auto-publish ON' : ''}</span></h2>
+        <div className="row">
+          <button className="ghost sm" onClick={async () => setPage(await api.pageStatus())}>Test Page/Instagram</button>
+          <button className="btn sm" disabled={!session.approver || busy} onClick={runProducer}>Make today's video now</button>
+        </div>
+      </div>
+      {page && <div className="card" style={{ marginTop: 10 }}>{page.ok ? <Pill kind="ok">connected · {page.page?.name}{page.instagram ? ` · @${page.instagram.username}` : ''}</Pill> : <Pill kind="bad">{page.reason}</Pill>}</div>}
+      {!groups.length && <div className="card empty" style={{ marginTop: 12 }}>No video yet. The producer writes one every morning at 05:30; press “Make today's video now” to start one.</div>}
+      {groups.map((ps) => {
+        const c = ps[0].creative;
+        const rendered = c?.status === 'ready' || c?.status === 'in_use';
+        return (
+          <div className="card section postcard" key={c?.id || ps[0].id}>
+            <div>
+              {rendered && c.file_url ? <video className="video" src={c.file_url} controls playsInline preload="metadata" /> : (
+                <div className="video" style={{ display: 'grid', placeItems: 'center', color: '#bbb', fontSize: 13, padding: 16, textAlign: 'center' }}>
+                  {c?.status === 'brief' ? 'Waiting for the render worker on the Mac (10–15 min after the brief)' : c?.status === 'rendering' ? 'Rendering…' : 'No file yet'}
+                </div>
+              )}
+              <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>{ps[0].date} · {c?.audience} · {c?.length_sec ? `${Math.round(c.length_sec)}s` : ''}</div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 15 }}>{c?.name}</div>
+                <div className="muted" style={{ fontSize: 12.5 }}>Opening: {c?.hook}</div>
+                {c?.brief?.overrides?.vo_open && <div className="muted" style={{ fontSize: 12.5 }}>Voice-over: “{c.brief.overrides.vo_open.join(' / ')}”</div>}
+              </div>
+              {ps.map((p: any) => (
+                <div key={p.id} style={{ borderTop: '1px solid var(--line)', paddingTop: 10 }}>
+                  <div className="row" style={{ justifyContent: 'space-between' }}>
+                    <b style={{ textTransform: 'capitalize' }}>{p.platform}</b>
+                    <span>{statusPill(p.status)}{p.permalink && <> <a href={p.permalink} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>open</a></>}</span>
+                  </div>
+                  {['drafted', 'rendered'].includes(p.status) && session.approver
+                    ? <textarea className="caption" value={caps[p.id] ?? p.caption} onChange={(e) => setCaps({ ...caps, [p.id]: e.target.value })} />
+                    : <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{p.caption}</div>}
+                  {p.error && <div style={{ fontSize: 12.5, color: 'var(--bad)' }}>{p.error}</div>}
+                  {p.meta_reply?.dry_run && <div className="muted" style={{ fontSize: 12 }}>Dry run — would post: <code>{JSON.stringify(p.meta_reply.would)}</code></div>}
+                  {session.approver && ['drafted', 'rendered'].includes(p.status) && (
+                    <div className="row" style={{ marginTop: 8 }}>
+                      <button className="btn ok sm" disabled={busy || !rendered} title={rendered ? '' : 'Wait for the video to render first'} onClick={() => act(() => api.postApprove(p.id, caps[p.id]), `Approved — publisher started (${data.publish_mode})`)}>Approve & post</button>
+                      <button className="ghost sm" disabled={busy} onClick={() => act(() => api.postEdit(p.id, caps[p.id] ?? p.caption), 'Caption saved')}>Save caption</button>
+                      <button className="ghost sm" disabled={busy} onClick={() => act(() => api.postReject(p.id), 'Rejected')}>Reject</button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
 // ── Reports ───────────────────────────────────────────────────────────────────
 
 export function Reports() {
@@ -396,7 +473,7 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
   const saveSetting = async (k: string) => { try { await api.settingSet(k, vals[k]); show(`${k} saved`); reload(); onChange(); } catch (e: any) { show(e.message, true); } };
   const saveApp = async () => { try { await api.appSet(app); show('App settings saved'); reload(); onChange(); } catch (e: any) { show(e.message, true); } };
   const num = ['daily_cap', 'monthly_cap', 'target_cost', 'pause_multiple', 'winner_min_signups', 'winner_cost_margin', 'raise_step', 'tracking_ok_pct', 'tracking_warn_pct', 'tracking_low_volume', 'proposal_ttl_hours'];
-  const text = ['approvers', 'report_emails', 'competitors', 'llm_model', 'llm_model_pro'];
+  const text = ['approvers', 'report_emails', 'competitors', 'llm_model', 'llm_model_pro', 'post_platforms', 'post_hashtags'];
   const Field = ({ k }: { k: string }) => (
     <label>{k.replace(/_/g, ' ')}
       <div className="row" style={{ gap: 6 }}>
@@ -436,7 +513,11 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
       <div className="section grid g2">
         <div className="card"><h3>Money and rules</h3><div className="form" style={{ gridTemplateColumns: '1fr' }}>{num.map((k) => <Field k={k} key={k} />)}</div></div>
         <div className="card"><h3>People, emails, sources, model</h3><div className="form" style={{ gridTemplateColumns: '1fr' }}>{text.map((k) => <Field k={k} key={k} />)}</div>
-          <p className="muted" style={{ fontSize: 12 }}>Comma-separated. Only the approvers can say yes. The report goes to report_emails at 07:30 account time.</p></div>
+          <p className="muted" style={{ fontSize: 12 }}>Comma-separated. Only the approvers can say yes. The report goes to report_emails at 07:30 account time.</p>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8, fontSize: 13 }}>
+            <input type="checkbox" checked={!!vals.auto_publish} disabled={ro} onChange={(e) => { setVals({ ...vals, auto_publish: e.target.checked }); api.settingSet('auto_publish', e.target.checked).then(() => { show(`auto_publish ${e.target.checked ? 'ON' : 'OFF'}`); reload(); }).catch((er: any) => show(er.message, true)); }} />
+            Auto-publish: post each day's video without waiting for a yes (switch on only once you trust the last two weeks)
+          </label></div>
       </div>
       <div className="section card">
         <div className="row" style={{ justifyContent: 'space-between' }}>

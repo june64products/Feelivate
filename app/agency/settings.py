@@ -41,6 +41,10 @@ DEFAULTS: Dict[str, Any] = {
     # model
     "llm_model": os.getenv("MK_LLM_MODEL", os.getenv("GEMINI_MODEL", "gemini-2.5-flash")),
     "llm_model_pro": os.getenv("MK_LLM_MODEL_PRO", "gemini-2.5-pro"),
+    # posting department
+    "post_platforms": os.getenv("MK_POST_PLATFORMS", "instagram,facebook"),
+    "auto_publish": False,          # off: every post waits for a yes on the dashboard
+    "post_hashtags": os.getenv("MK_POST_HASHTAGS", "#feelivate #accountability #goals #habits #consistency"),
 }
 
 # Keys that may be edited from the dashboard, with their type.
@@ -51,6 +55,7 @@ EDITABLE = {
     "tracking_low_volume": int, "proposal_ttl_hours": int,
     "approvers": str, "report_emails": str, "competitors": str,
     "llm_model": str, "llm_model_pro": str,
+    "post_platforms": str, "auto_publish": lambda v: str(v).lower() in ("1", "true", "yes", "on"), "post_hashtags": str,
 }
 
 

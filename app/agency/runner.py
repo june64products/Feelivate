@@ -232,8 +232,8 @@ def execute(db: DBSession, proposal_id: int, trigger: str = "proposal") -> Dict[
                 p.meta_reply = json.dumps({"campaign": camp, "adset": adset}, default=str)
                 db.commit()
                 if not cr.meta_media_id:
-                    if not os.path.exists(cr.file_url):
-                        return finish("blocked", "The creative file must be on this server to upload (file_url is not a local path).", {"campaign": camp, "adset": adset})
+                    if not (cr.file_url.startswith("https://") or os.path.exists(cr.file_url)):
+                        return finish("blocked", "The creative needs a public https URL (or a file on this server) to upload.", {"campaign": camp, "adset": adset})
                     vid = w.upload_video(cr.file_url, cr.name)
                     cr.meta_media_id = vid.get("id")
                     db.commit()

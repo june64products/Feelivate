@@ -185,8 +185,11 @@ class WriteClient(_Client):
             }),
         })
 
-    def upload_video(self, file_path: str, title: str) -> Dict[str, Any]:
-        with open(file_path, "rb") as fh:
+    def upload_video(self, file_path_or_url: str, title: str) -> Dict[str, Any]:
+        """A public URL is handed to Meta to fetch (file_url); a local path is streamed up."""
+        if file_path_or_url.startswith(("http://", "https://")):
+            return self._post(f"{self.account_id}/advideos", {"file_url": file_path_or_url, "title": title})
+        with open(file_path_or_url, "rb") as fh:
             r = requests.post(f"{GRAPH}/{self.account_id}/advideos",
                               data={"access_token": self.token, "title": title},
                               files={"source": fh}, timeout=300)
@@ -213,6 +216,79 @@ class WriteClient(_Client):
             "name": name, "adset_id": adset_id, "status": "PAUSED",
             "creative": _json.dumps({"creative_id": creative_id}),
         })
+
+
+class PageClient:
+    """Posting department: organic posts on the Facebook Page and Instagram Reels.
+
+    Uses a PAGE access token (META_PAGE_TOKEN, with pages_manage_posts,
+    pages_read_engagement, instagram_basic, instagram_content_publish) — a
+    different token from the ad account's. Held only by publisher.py.
+    """
+    def __init__(self, page_id: Optional[str], ig_user_id: Optional[str]):
+        self.page_id = page_id or os.getenv("META_PAGE_ID") or ""
+        self.ig_user_id = ig_user_id or os.getenv("META_IG_USER_ID") or ""
+
+    @property
+    def token(self) -> str:
+        t = os.getenv("META_PAGE_TOKEN", "")
+        if not t:
+            raise MetaNotConfigured("META_PAGE_TOKEN is not set")
+        return t
+
+    def _post(self, path: str, data: Dict[str, Any]) -> Dict[str, Any]:
+        d = dict(data)
+        d["access_token"] = self.token
+        return _check(requests.post(f"{GRAPH}/{path}", data=d, timeout=TIMEOUT))
+
+    def _get(self, path: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        p = dict(params)
+        p["access_token"] = self.token
+        return _check(requests.get(f"{GRAPH}/{path}", params=p, timeout=TIMEOUT))
+
+    def me(self) -> Dict[str, Any]:
+        out = {"page": self._get(self.page_id, {"fields": "id,name,link"}) if self.page_id else None}
+        if self.ig_user_id:
+            out["instagram"] = self._get(self.ig_user_id, {"fields": "id,username"})
+        return out
+
+    # Facebook Page video post (the Page fetches the file from a public URL)
+    def facebook_video_post(self, file_url: str, description: str, title: str) -> Dict[str, Any]:
+        if not self.page_id:
+            raise MetaNotConfigured("META_PAGE_ID is not set")
+        return self._post(f"{self.page_id}/videos", {"file_url": file_url, "description": description, "title": title[:100]})
+
+    def facebook_post_permalink(self, post_id: str) -> Optional[str]:
+        try:
+            return self._get(post_id, {"fields": "permalink_url"}).get("permalink_url")
+        except Exception:
+            return None
+
+    # Instagram Reels: create a container, wait until FINISHED, then publish
+    def instagram_create_reel(self, video_url: str, caption: str) -> Dict[str, Any]:
+        if not self.ig_user_id:
+            raise MetaNotConfigured("META_IG_USER_ID is not set")
+        return self._post(f"{self.ig_user_id}/media", {"media_type": "REELS", "video_url": video_url, "caption": caption[:2200], "share_to_feed": "true"})
+
+    def instagram_container_status(self, container_id: str) -> Dict[str, Any]:
+        return self._get(container_id, {"fields": "status_code,status"})
+
+    def instagram_publish(self, container_id: str) -> Dict[str, Any]:
+        return self._post(f"{self.ig_user_id}/media_publish", {"creation_id": container_id})
+
+    def instagram_permalink(self, media_id: str) -> Optional[str]:
+        try:
+            return self._get(media_id, {"fields": "permalink"}).get("permalink")
+        except Exception:
+            return None
+
+
+def page_client(page_id: Optional[str] = None, ig_user_id: Optional[str] = None) -> PageClient:
+    return PageClient(page_id, ig_user_id)
+
+
+def page_configured() -> bool:
+    return bool(os.getenv("META_PAGE_TOKEN")) and bool(os.getenv("META_PAGE_ID") or os.getenv("META_IG_USER_ID"))
 
 
 def read_client(account_id: Optional[str] = None) -> ReadClient:
