@@ -3,8 +3,11 @@
     uvicorn agents.main:app --host 0.0.0.0 --port 8000   (from the repo root)
 
 Dashboard at /, API at /api. Reads the product's database (DATABASE_URL) and
-writes only its own mk_* tables. Scheduling runs here on APScheduler; nothing
-in the product process knows these agents exist.
+writes only its own mk_* tables. Scheduling runs on APScheduler.
+
+Two ways to run it: on its own (this file's lifespan), or mounted inside the
+product API at /agency — the product calls startup()/shutdown() from its own
+lifespan and mounts `app`. Same code, same dashboard, one container.
 """
 import asyncio
 import os
@@ -12,7 +15,6 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from loguru import logger
 
@@ -31,10 +33,9 @@ except Exception:  # pragma: no cover
     _scheduler = None
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    from concurrent.futures import ThreadPoolExecutor
-    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=8, thread_name_prefix="agents"))
+def startup() -> None:
+    """Tables, the Feelivate row, the brief, the one-time backfill, the cron jobs. Safe to call
+    from this service's own lifespan or from the product's when the agents run inside it."""
     try:
         init_tables()
         db = SessionLocal()
@@ -49,24 +50,29 @@ async def lifespan(app: FastAPI):
         finally:
             db.close()
         register(_scheduler, tz)
-        if _scheduler and os.getenv("MK_SCHEDULER", "1") != "0":
+        if _scheduler and os.getenv("MK_SCHEDULER", "1") != "0" and not _scheduler.running:
             _scheduler.start()
             logger.info("[Agents] scheduler started")
     except Exception as e:
         logger.error(f"[Agents] startup problem: {e}")
-    yield
+
+
+def shutdown() -> None:
     if _scheduler and _scheduler.running:
         _scheduler.shutdown(wait=False)
 
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    from concurrent.futures import ThreadPoolExecutor
+    asyncio.get_running_loop().set_default_executor(ThreadPoolExecutor(max_workers=8, thread_name_prefix="agents"))
+    startup()
+    yield
+    shutdown()
+
+
 app = FastAPI(title="Feelivate marketing agents", version="1.0.0", lifespan=lifespan, docs_url="/api/docs", openapi_url="/api/openapi.json")
 app.include_router(router)
-
-
-@app.get("/agency", include_in_schema=False)
-@app.get("/agency/", include_in_schema=False)
-def _old_path():
-    return RedirectResponse("/", status_code=307)
 
 
 if STATIC.exists():

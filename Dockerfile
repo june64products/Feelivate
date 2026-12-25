@@ -17,6 +17,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Copy source code
 COPY app/ ./app/
+# The marketing agents (a separate package) ride along in this image for now — see agents/README.md
+COPY agents/ ./agents/
 COPY .env.example ./.env.example
 
 # Create a non-root user for security

@@ -1,7 +1,8 @@
 // The dashboard talks to /agency/api on the same origin. The passphrase and the
 // signed-in name travel as headers; only approvers may change anything.
 
-const BASE = (import.meta.env.VITE_AGENTS_API as string | undefined) || '/api';
+// Relative to where the dashboard is served: /api standalone, /agency/api inside the product.
+const BASE = (import.meta.env.VITE_AGENTS_API as string | undefined) || new URL('api', document.baseURI).pathname.replace(/\/$/, '');
 
 export interface Session { key: string; name: string; approver: boolean }
 

@@ -1,40 +1,12 @@
-# Local development files
+agents/dashboard/node_modules
+agents/dashboard/src
+agents/tools/video/sv
+agents/tools/video/node_modules
+agents/tools/video/out
+agents/tools/video/_vo
+frontend/node_modules
+frontend/dist
 .venv
-venv
-env
-bin
-lib
-lib64
-share
-include
-__pycache__
-*.pyc
-*.pyo
-*.pyd
-.pytest_cache
-backend.log
-frontend.log
 *.db
-*.faiss
-
-# Frontend build files
-**/node_modules
-**/dist
-**/.next
-
-# OS files
-.DS_Store
-Thumbs.db
-
-# Environment files
-.env
-.env.local
-.env.development
-.env.production
-!.env.example
-
-# Git
+__pycache__
 .git
-.github
-.gitignore
-.gitattributes

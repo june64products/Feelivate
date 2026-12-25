@@ -109,6 +109,13 @@ async def lifespan(app):
     except Exception as e:
         logger.error(f"Password migration failed at startup: {e}")
 
+    # The marketing agents' own startup (their tables, brief, backfill, cron jobs) — see agents/main.py.
+    try:
+        from agents.main import startup as _agents_startup
+        _agents_startup()
+    except Exception as e:
+        logger.warning(f"[Agents] startup skipped: {e}")
+
     if _SCHEDULER_AVAILABLE and _scheduler:
         _scheduler.add_job(
             run_daily_email_scheduler,
@@ -159,6 +166,11 @@ async def lifespan(app):
         _scheduler.start()
         logger.info("[Scheduler] APScheduler started — daily emails + evening reminders + nightly retention sweep")
     yield
+    try:
+        from agents.main import shutdown as _agents_shutdown
+        _agents_shutdown()
+    except Exception:
+        pass
     if _SCHEDULER_AVAILABLE and _scheduler:
         _scheduler.shutdown(wait=False)
         logger.info("[Scheduler] APScheduler shut down")
@@ -5591,6 +5603,18 @@ def feedback_csv(x_internal_token: Optional[str] = Header(None), db: DBSession =
 from .blog import router as _blog_router
 
 app.include_router(_blog_router)
+
+# ============================================================
+# MARKETING AGENTS — a separate package (agents/), run inside this service for now:
+# dashboard at /agency, API at /agency/api. Wrapped so it can never take the product down.
+# ============================================================
+
+try:
+    from agents.main import app as _agents_app
+    app.mount("/agency", _agents_app, name="agents")
+    logger.info("[Agents] mounted at /agency")
+except Exception as _e:
+    logger.warning(f"[Agents] not mounted: {_e}")
 
 
 
