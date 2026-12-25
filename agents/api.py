@@ -130,7 +130,9 @@ def _safe_err(e: Exception) -> str:
     msg = str(e).split("\n")[0]
     msg = re.sub(r"://([^:/@\s]+):([^@\s]+)@", r"://\1:***@", msg)
     msg = re.sub(r"(sk-ant-|sb_secret_|EAA)[A-Za-z0-9_\-]+", r"\1***", msg)
-    return msg[:240]
+    # an unencoded '@' in the password makes the tail of the password show up as the "host name"
+    msg = re.sub(r'"[^"\s]*@([^"\s]+)"', r'"***@\1" (a character in the password, such as @, must be percent-encoded)', msg)
+    return msg[:300]
 
 
 @router.get("/health")
