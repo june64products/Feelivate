@@ -38,9 +38,10 @@ DEFAULTS: Dict[str, Any] = {
         "MK_COMPETITORS",
         "https://www.habitica.com,https://www.focusmate.com,https://www.coach.me,https://www.fabulous.co,https://www.stickk.com",
     ),
-    # model
-    "llm_model": os.getenv("MK_LLM_MODEL", os.getenv("GEMINI_MODEL", "gemini-2.5-flash")),
-    "llm_model_pro": os.getenv("MK_LLM_MODEL_PRO", "gemini-2.5-pro"),
+    # model: "auto" = the newest Flash the key can use; "auto-pro" = the newest Pro.
+    # A model name also works, and falls back the same way when the key cannot use it.
+    "llm_model": os.getenv("MK_LLM_MODEL", os.getenv("GEMINI_MODEL", "auto")),
+    "llm_model_pro": os.getenv("MK_LLM_MODEL_PRO", "auto-pro"),
     # posting department
     "post_platforms": os.getenv("MK_POST_PLATFORMS", "instagram,facebook"),
     "auto_publish": False,          # off: every post waits for a yes on the dashboard

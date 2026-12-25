@@ -40,7 +40,8 @@ Dashboard at `/`, API at `/api`, docs at `/api/docs`.
 
 Branch `agents` · Dockerfile `agents/Dockerfile` · build context `agents` · port 8000.
 Environment: `DATABASE_URL` (the product's), `MK_DASHBOARD_PASSPHRASE`, `MK_APPROVERS=Aman,Shubham`,
-`MK_REPORT_EMAILS`, `RESEND_API_KEY`, `FROM_EMAIL`, `MK_GEMINI_API_KEY` (+ `MK_LLM_MODEL`),
+`MK_REPORT_EMAILS`, `RESEND_API_KEY`, `FROM_EMAIL`, `MK_GEMINI_API_KEY` (the model is `auto`: the newest
+Flash the key can use, newest Pro for the weekly plan; `MK_LLM_MODEL` / `MK_LLM_MODEL_PRO` pin a name),
 `META_READ_TOKEN`, `META_AD_ACCOUNT_ID`, `META_PIXEL_ID`, `META_PAGE_ID`; later `META_PAGE_TOKEN`,
 `META_IG_USER_ID`, `MK_PUBLISH_MODE=live`; after the agency handover `META_WRITE_TOKEN`, `MK_RUNNER_MODE=live`.
 `MK_DASHBOARD_URL` = the service's own URL, for the link in the emailed report.

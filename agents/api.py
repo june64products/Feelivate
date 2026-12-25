@@ -94,8 +94,9 @@ def health(db: DBSession = Depends(get_db)):
 
 
 @router.get("/llm-status")
-def llm_status(_: str = Depends(viewer)):
-    return llm.status()
+def llm_status(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
+    s = cfg.get_all(db)
+    return llm.status(str(s.get("llm_model") or "auto"), str(s.get("llm_model_pro") or "auto-pro"))
 
 
 @router.get("/meta-status")

@@ -548,7 +548,11 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
             <button className="ghost sm" onClick={async () => setLlm(await api.llmStatus())}>Test model</button>
             <button className="ghost sm" onClick={async () => setMeta(await api.metaStatus())}>Test Meta read</button>
           </div>
-          {llm && <div className="sub">Model: {llm.ok ? <Pill kind="ok">ok · {llm.model}</Pill> : <Pill kind="bad">{llm.reason}</Pill>}</div>}
+          {llm && <div className="sub">Model: {llm.ok ? <Pill kind="ok">ok · {llm.model}{llm.model_pro ? ` · weekly plan: ${llm.model_pro}` : ''}</Pill> : <Pill kind="bad">{llm.reason}{llm.model ? ` (${llm.model})` : ''}</Pill>}</div>}
+          {llm?.available && <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+            This key can use · Flash: {(llm.available.fast || []).join(', ') || 'none'} · Pro: {(llm.available.pro || []).join(', ') || 'none'}.
+            Leave llm_model on <code>auto</code> to always get the newest Flash; type a name from this list to pin one.
+          </p>}
           {meta && <div className="sub">Meta: {meta.ok ? <Pill kind="ok">ok · {meta.account?.name} · {meta.account?.currency} · {meta.account?.timezone_name}</Pill> : <Pill kind="bad">{meta.reason}</Pill>}</div>}
           <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Env vars live on Northflank: MK_DASHBOARD_PASSPHRASE, MK_GEMINI_API_KEY (or GEMINI_API_KEY), META_READ_TOKEN, META_AD_ACCOUNT_ID, META_WRITE_TOKEN (later), MK_RUNNER_MODE=dry|live, RESEND_API_KEY.</p>
         </div>
