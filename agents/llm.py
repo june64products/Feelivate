@@ -100,13 +100,17 @@ def resolve(model: str, kind: Optional[str] = None) -> str:
     usable = [n for n in names if n not in _bad]
     if model in usable and not _is_auto(model):
         return model
-    for p in _PREFER[kind]:
-        if p in usable:
-            return p
+    pref = next((p for p in _PREFER[kind] if p in usable), None)
     word = "pro" if kind == "pro" else "flash"
-    cands = [n for n in usable if word in n and not any(s in n for s in _SKIP)]
-    if cands:
-        return sorted(cands, key=_version, reverse=True)[0]
+    cands = sorted([n for n in usable if word in n and not any(s in n for s in _SKIP)], key=_version, reverse=True)
+    newest = cands[0] if cands else None
+    # a newer family we have not listed by name still wins over an older listed one
+    if pref and newest and _version(newest)[0] > _version(pref)[0]:
+        return newest
+    if pref:
+        return pref
+    if newest:
+        return newest
     return model if not _is_auto(model) else _PREFER[kind][0]
 
 

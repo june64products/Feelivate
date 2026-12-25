@@ -97,7 +97,8 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
         s = cfg.get_all(db)
         if llm.available():
             st = llm.status(str(s.get("llm_model") or "auto-pro"), str(s.get("llm_model_pro") or "auto-pro"))
-            out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None}
+            out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None,
+                          "available": st.get("available")}
         if meta_api.page_configured():
             try:
                 app = ensure_app(db)
