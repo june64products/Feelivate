@@ -34,12 +34,17 @@ def _agents_url() -> str:
 
 _agents_engine = None
 _AgentsSession = None
+_agents_broken = False       # MK_DATABASE_URL set but unusable: record nothing rather than write into the product's DB
 if _agents_url():
-    _u = _agents_url()
-    _agents_engine = create_engine(_u, pool_pre_ping=True, **({} if _u.startswith("sqlite") else
-                                   {"pool_size": 1, "max_overflow": 2, "pool_recycle": 900, "connect_args": {"connect_timeout": 5}}),
-                                   **({"connect_args": {"check_same_thread": False}} if _u.startswith("sqlite") else {}))
-    _AgentsSession = sessionmaker(autocommit=False, autoflush=False, bind=_agents_engine)
+    try:
+        _u = _agents_url()
+        _agents_engine = create_engine(_u, pool_pre_ping=True, **({} if _u.startswith("sqlite") else
+                                       {"pool_size": 1, "max_overflow": 2, "pool_recycle": 900, "connect_args": {"connect_timeout": 5}}),
+                                       **({"connect_args": {"check_same_thread": False}} if _u.startswith("sqlite") else {}))
+        _AgentsSession = sessionmaker(autocommit=False, autoflush=False, bind=_agents_engine)
+    except Exception as _e:
+        _agents_broken = True
+        logger.warning(f"[MarketingSource] MK_DATABASE_URL is not a usable database URL; sign-up sources will not be recorded: {_e}")
 
 
 class SignupSource(Base):
@@ -66,6 +71,8 @@ _ready = False
 
 def _ensure_table() -> None:
     global _ready
+    if _agents_broken:
+        raise RuntimeError("MK_DATABASE_URL is set but unusable")
     if not _ready:
         Base.metadata.create_all(bind=_agents_engine or engine, tables=[SignupSource.__table__])
         _ready = True

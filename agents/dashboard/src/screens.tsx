@@ -29,6 +29,7 @@ export function Today({ health, session, show, onRefresh, go }: { health: any; s
   };
   const env = st?.env || {};
   const checks = [
+    { ok: !!env.MK_DATABASE_URL, what: 'Agents’ own database + file storage (Supabase)', how: 'MK_DATABASE_URL, SUPABASE_URL and SUPABASE_SERVICE_KEY on the server. Until then the agents write into the product’s database.' },
     { ok: !!env.META_READ_TOKEN, what: 'Meta read token + ad account id', how: 'Settings → env on the server (META_READ_TOKEN, META_AD_ACCOUNT_ID). Until then: no ad numbers.' },
     { ok: !!env.ANTHROPIC_API_KEY, what: 'Model key (Claude)', how: 'MK_ANTHROPIC_API_KEY on the server. Without it the agents still run; reports come from the template.' },
     { ok: !!env.RESEND_API_KEY && !!(st?.settings?.report_emails), what: 'Report emails', how: 'Settings → report_emails. The daily page goes there at 07:30.' },
@@ -614,7 +615,7 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
       <div className="grid g2">
         <div className="card">
           <h3>Server (read-only here)</h3>
-          {Object.entries(data.env).map(([k, v]) => <div className="check" key={k}><span className={`s ${v === true || v === 'live' ? 'ok' : v === 'dry' ? 'warn' : 'bad'}`} /><div className="what"><code>{k}</code> <span className="muted">{String(v)}</span></div></div>)}
+          {Object.entries(data.env).map(([k, v]) => <div className="check" key={k}><span className={`s ${v === true || (typeof v === 'string' && v !== 'dry' && v !== '' && v !== 'false') ? 'ok' : v === 'dry' ? 'warn' : 'bad'}`} /><div className="what"><code>{k}</code> <span className="muted">{String(v)}</span></div></div>)}
           <div className="row" style={{ marginTop: 10 }}>
             <button className="ghost sm" onClick={async () => setLlm(await api.llmStatus())}>Test model</button>
             <button className="ghost sm" onClick={async () => setMeta(await api.metaStatus())}>Test Meta read</button>
@@ -625,7 +626,7 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
             <code>claude-opus-5</code> is the default (best quality); type another id from this list in llm_model to change it.
           </p>}
           {meta && <div className="sub">Meta: {meta.ok ? <Pill kind="ok">ok · {meta.account?.name} · {meta.account?.currency} · {meta.account?.timezone_name}</Pill> : <Pill kind="bad">{meta.reason}</Pill>}</div>}
-          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Env vars live on Northflank: MK_DASHBOARD_PASSPHRASE, MK_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY), META_READ_TOKEN, META_AD_ACCOUNT_ID, META_WRITE_TOKEN (later), MK_RUNNER_MODE=dry|live, RESEND_API_KEY.</p>
+          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Env vars live on Northflank: MK_DATABASE_URL + SUPABASE_URL + SUPABASE_SERVICE_KEY (the agents’ own Supabase), MK_DASHBOARD_PASSPHRASE, MK_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY), META_READ_TOKEN, META_AD_ACCOUNT_ID, META_WRITE_TOKEN (later), MK_RUNNER_MODE=dry|live, RESEND_API_KEY.</p>
         </div>
         <div className="card">
           <h3>The ad account</h3>

@@ -36,6 +36,10 @@ except Exception:  # pragma: no cover
 def startup() -> None:
     """Tables, the Feelivate row, the brief, the one-time backfill, the cron jobs. Safe to call
     from this service's own lifespan or from the product's when the agents run inside it."""
+    from . import storage
+    if storage.configured():
+        import threading
+        threading.Thread(target=storage.ensure_bucket, daemon=True, name="agents-storage-bucket").start()
     try:
         init_tables()
         db = SessionLocal()
@@ -53,13 +57,9 @@ def startup() -> None:
         if _scheduler and os.getenv("MK_SCHEDULER", "1") != "0" and not _scheduler.running:
             _scheduler.start()
             logger.info("[Agents] scheduler started")
-        from . import storage
-        if storage.configured():
-            import threading
-            threading.Thread(target=storage.ensure_bucket, daemon=True, name="agents-storage-bucket").start()
         _first_fetch()
     except Exception as e:
-        logger.error(f"[Agents] startup problem: {e}")
+        logger.error(f"[Agents] startup problem: {str(e).splitlines()[0][:300]}")
 
 
 def _first_fetch() -> None:

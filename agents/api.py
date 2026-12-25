@@ -124,16 +124,30 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
     return out
 
 
+def _safe_err(e: Exception) -> str:
+    """An error message with no secret in it: strip anything that looks like a password or key."""
+    import re
+    msg = str(e).split("\n")[0]
+    msg = re.sub(r"://([^:/@\s]+):([^@\s]+)@", r"://\1:***@", msg)
+    msg = re.sub(r"(sk-ant-|sb_secret_|EAA)[A-Za-z0-9_\-]+", r"\1***", msg)
+    return msg[:240]
+
+
 @router.get("/health")
 def health(db: DBSession = Depends(get_db)):
-    app = ensure_app(db)
+    base = {"runner_mode": runner.mode(), "publish_mode": publisher.mode(),
+            "meta_read": meta_api.read_configured(), "meta_write": meta_api.write_configured(), "meta_page": meta_api.page_configured(),
+            "llm_key": llm.available(), "dashboard_locked": not bool(_passphrase()),
+            "db": db_target(), "storage": storage.configured()}
+    try:
+        app = ensure_app(db)
+    except Exception as e:
+        # the agents' database is not reachable: say so instead of a bare 500
+        db.rollback()
+        return {**base, "ok": False, "db_error": _safe_err(e)}
     return {
-        "ok": True, "app": app.name, "runner_mode": runner.mode(), "publish_mode": publisher.mode(),
-        "meta_read": meta_api.read_configured(), "meta_write": meta_api.write_configured(), "meta_page": meta_api.page_configured(),
-        "llm_key": llm.available(), "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch),
+        **base, "ok": True, "app": app.name, "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch),
         "account": app.meta_ad_account_id, "time_zone": app.time_zone, "today": today(db).isoformat(),
-        "dashboard_locked": not bool(_passphrase()),
-        "db": db_target(), "storage": storage.configured(),
         "checks": _self_checks(db),
     }
 
