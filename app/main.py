@@ -109,15 +109,6 @@ async def lifespan(app):
     except Exception as e:
         logger.error(f"Password migration failed at startup: {e}")
 
-    # Marketing agents (app/agency): their tables, the app brief, the sign-up
-    # backfill and their cron jobs. Wrapped inside; a failure here is logged
-    # and the product starts regardless.
-    try:
-        from .agency.bootstrap import on_startup as _agency_startup
-        _agency_startup(_scheduler if _SCHEDULER_AVAILABLE else None)
-    except Exception as e:
-        logger.error(f"[Agency] startup skipped: {e}")
-
     if _SCHEDULER_AVAILABLE and _scheduler:
         _scheduler.add_job(
             run_daily_email_scheduler,
@@ -1857,9 +1848,9 @@ async def approve_plan(
     db.add(system_msg)
     db.commit()
 
-    # Marketing: the first locked week is the activation the ad reports count.
+    # Marketing: the first locked week is the activation the ad reports count (app/marketing_source.py).
     try:
-        from .agency.attribution import mark_first_plan
+        from .marketing_source import mark_first_plan
         mark_first_plan(db, current_user.id)
     except Exception:
         pass
@@ -2144,7 +2135,7 @@ async def guest_claim(
     # The account that claims a preview usually signed up seconds ago without
     # attribution in the body (Google), so the claim carries it too.
     try:
-        from .agency.attribution import record_signup
+        from .marketing_source import record_signup
         record_signup(db, current_user.id, req.attribution, "guest-claim")
     except Exception:
         pass
@@ -2215,7 +2206,7 @@ async def signup(req: SignupRequest, request: Request, db: DBSession = Depends(g
     db.commit()
 
     try:
-        from .agency.attribution import record_signup
+        from .marketing_source import record_signup
         record_signup(db, new_user.id, req.attribution, "email")
     except Exception:
         pass
@@ -2502,7 +2493,7 @@ async def google_login_callback(req: GoogleLoginCallbackRequest, db: DBSession =
         db.refresh(user)
         is_new = True
         try:
-            from .agency.attribution import record_signup
+            from .marketing_source import record_signup
             record_signup(db, user.id, req.attribution, "google")
         except Exception:
             pass
@@ -5601,15 +5592,6 @@ from .blog import router as _blog_router
 
 app.include_router(_blog_router)
 
-# ============================================================
-# MARKETING AGENTS (see app/agency) — dashboard at /agency, API at /agency/api
-# ============================================================
-
-try:
-    from .agency.bootstrap import install as _install_agency
-    _install_agency(app)
-except Exception as _e:
-    logger.error(f"[Agency] not installed: {_e}")
 
 
 @app.get("/health", tags=["observability"])
