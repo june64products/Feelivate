@@ -1,3 +1,5 @@
+import { getAttribution } from './lib/attribution';
+
 const getApiUrl = () => {
     const override = typeof window !== 'undefined' ? localStorage.getItem('VITE_API_URL_OVERRIDE') : null;
     return override || import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -255,7 +257,7 @@ export const claimGuest = async (guestToken: string): Promise<{
 }> => {
     const response = await secureFetch(`${API_BASE_URL}/guest/claim`, {
         method: 'POST',
-        body: JSON.stringify({ guest_token: guestToken }),
+        body: JSON.stringify({ guest_token: guestToken, attribution: getAttribution() }),
     });
     if (!response.ok) {
         const err = await response.json().catch(() => ({}));
@@ -315,7 +317,8 @@ export const signup = async (data: {
     const response = await fetch(`${API_BASE_URL}/signup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        // Which ad or link brought them (first touch, UTMs only) — see lib/attribution.ts.
+        body: JSON.stringify({ ...data, attribution: getAttribution() }),
     });
     if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
@@ -349,7 +352,7 @@ export const googleLoginCallback = async (code: string) => {
     const response = await fetch(`${API_BASE_URL}/auth/google/login/callback`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code }),
+        body: JSON.stringify({ code, attribution: getAttribution() }),
     });
     if (!response.ok) {
         const err = await response.json().catch(() => ({}));

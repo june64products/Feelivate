@@ -1,0 +1,61 @@
+{
+ "name": "report",
+ "dur": 28.0,
+ "voice": "JBFqnCBsd6RMkjVDRZzb",
+ "model": "eleven_multilingual_v2",
+ "settings": {
+  "stability": 0.35,
+  "similarity_boost": 0.8,
+  "style": 0.5,
+  "use_speaker_boost": true
+ },
+ "duck_db": 9,
+ "min_gap": 0.2,
+ "vo_gain": 0.95,
+ "lines": [
+  [
+   0.35,
+   "Every Sunday, Feelivate reads your week."
+  ],
+  [
+   2.8,
+   "One notices."
+  ],
+  [
+   4.0,
+   "Two compares."
+  ],
+  [
+   5.2,
+   "Three finds the pattern."
+  ],
+  [
+   7.3,
+   "Not a score. Every number, compared with last week."
+  ],
+  [
+   11.0,
+   "How each evening felt. One to ten."
+  ],
+  [
+   13.8,
+   "Your own words, read back to you."
+  ],
+  [
+   17.1,
+   "One change for next week. Not ten."
+  ],
+  [
+   19.4,
+   "Seven days on record. Nothing invented."
+  ],
+  [
+   22.7,
+   "And every week, it reads you sharper."
+  ],
+  [
+   25.7,
+   "Feelivate. It's free."
+  ]
+ ]
+}

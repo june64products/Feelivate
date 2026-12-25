@@ -1,0 +1,77 @@
+{
+ "name": "loop",
+ "dur": 32.5,
+ "voice": "JBFqnCBsd6RMkjVDRZzb",
+ "model": "eleven_multilingual_v2",
+ "settings": {
+  "stability": 0.35,
+  "similarity_boost": 0.8,
+  "style": 0.5,
+  "use_speaker_boost": true
+ },
+ "duck_db": 9,
+ "min_gap": 0.2,
+ "vo_gain": 0.95,
+ "lines": [
+  [
+   0.2,
+   "Day one. Day two. Day three."
+  ],
+  [
+   2.85,
+   "Gone."
+  ],
+  [
+   3.75,
+   "March. Again."
+  ],
+  [
+   5.05,
+   "June. Again."
+  ],
+  [
+   6.5,
+   "New year. Again."
+  ],
+  [
+   8.85,
+   "You've started fourteen times."
+  ],
+  [
+   11.25,
+   "It was never about you."
+  ],
+  [
+   12.9,
+   "Nobody was there on day three."
+  ],
+  [
+   15.35,
+   "Feelivate shows up."
+  ],
+  [
+   17.1,
+   "Day four. Day five. One question, every night."
+  ],
+  [
+   20.7,
+   "Sunday, it reads your week back to you."
+  ],
+  [
+   23.6,
+   "Then it plans the next one."
+  ],
+  [
+   25.6,
+   "Forget the fifteenth start."
+  ],
+  [
+   27.75,
+   "One week that holds."
+  ],
+  [
+   29.7,
+   "Feelivate. Free. Start tonight."
+  ]
+ ]
+}

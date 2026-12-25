@@ -109,6 +109,15 @@ async def lifespan(app):
     except Exception as e:
         logger.error(f"Password migration failed at startup: {e}")
 
+    # Marketing agents (app/agency): their tables, the app brief, the sign-up
+    # backfill and their cron jobs. Wrapped inside; a failure here is logged
+    # and the product starts regardless.
+    try:
+        from .agency.bootstrap import on_startup as _agency_startup
+        _agency_startup(_scheduler if _SCHEDULER_AVAILABLE else None)
+    except Exception as e:
+        logger.error(f"[Agency] startup skipped: {e}")
+
     if _SCHEDULER_AVAILABLE and _scheduler:
         _scheduler.add_job(
             run_daily_email_scheduler,
@@ -497,6 +506,9 @@ class SignupRequest(BaseModel):
     # OPTIONAL_CONSENTS, e.g. {"terms_privacy_age": true, "sensitive_data": true}.
     # Every required key must be true.
     consents: Optional[Dict[str, bool]] = None
+    # First-touch UTM values the browser kept (utm_source … utm_content, landing_path).
+    # Only the ad id and the labels are stored, against the user id — see app/agency/attribution.py.
+    attribution: Optional[Dict[str, Optional[str]]] = None
 
 
 class GuestStartRequest(BaseModel):
@@ -507,6 +519,7 @@ class GuestStartRequest(BaseModel):
 class GuestClaimRequest(BaseModel):
     """The guest token the landing page held, sent by the account that now owns it."""
     guest_token: str
+    attribution: Optional[Dict[str, Optional[str]]] = None
 
 
 class ConsentRequest(BaseModel):
@@ -1843,7 +1856,14 @@ async def approve_plan(
     )
     db.add(system_msg)
     db.commit()
-    
+
+    # Marketing: the first locked week is the activation the ad reports count.
+    try:
+        from .agency.attribution import mark_first_plan
+        mark_first_plan(db, current_user.id)
+    except Exception:
+        pass
+
     return {
         "status": "approved",
         "week": session_rec.current_week,
@@ -2121,6 +2141,14 @@ async def guest_claim(
     db.query(User).filter(User.id == guest_id).delete(synchronize_session=False)
     db.commit()
 
+    # The account that claims a preview usually signed up seconds ago without
+    # attribution in the body (Google), so the claim carries it too.
+    try:
+        from .agency.attribution import record_signup
+        record_signup(db, current_user.id, req.attribution, "guest-claim")
+    except Exception:
+        pass
+
     # Long-term memories were embedded under the guest id; the chat history,
     # which is what the mentor actually re-reads, has moved with the session.
     try:
@@ -2185,6 +2213,12 @@ async def signup(req: SignupRequest, request: Request, db: DBSession = Depends(g
         commit=False,
     )
     db.commit()
+
+    try:
+        from .agency.attribution import record_signup
+        record_signup(db, new_user.id, req.attribution, "email")
+    except Exception:
+        pass
 
     access_token = create_access_token(data={"sub": new_user.id})
     return {
@@ -2426,6 +2460,7 @@ async def google_login_init():
 
 class GoogleLoginCallbackRequest(BaseModel):
     code: str
+    attribution: Optional[Dict[str, Optional[str]]] = None
 
 
 @app.post("/auth/google/login/callback", tags=["auth"])
@@ -2466,6 +2501,11 @@ async def google_login_callback(req: GoogleLoginCallbackRequest, db: DBSession =
         db.commit()
         db.refresh(user)
         is_new = True
+        try:
+            from .agency.attribution import record_signup
+            record_signup(db, user.id, req.attribution, "google")
+        except Exception:
+            pass
     elif not user.name and info.get("name"):
         # Existing account (e.g. signed up by email) that had no name — backfill it.
         user.name = info.get("name")
@@ -5560,6 +5600,16 @@ def feedback_csv(x_internal_token: Optional[str] = Header(None), db: DBSession =
 from .blog import router as _blog_router
 
 app.include_router(_blog_router)
+
+# ============================================================
+# MARKETING AGENTS (see app/agency) — dashboard at /agency, API at /agency/api
+# ============================================================
+
+try:
+    from .agency.bootstrap import install as _install_agency
+    _install_agency(app)
+except Exception as _e:
+    logger.error(f"[Agency] not installed: {_e}")
 
 
 @app.get("/health", tags=["observability"])

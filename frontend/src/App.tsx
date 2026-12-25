@@ -1,5 +1,6 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { captureAttribution } from './lib/attribution';
 import HomePage from './pages/HomePage';
 import { BLOG_ADMIN_PATH } from './components/blog/adminPath';
 import { FeedbackProvider } from './components/feedback/FeedbackContext';
@@ -32,6 +33,8 @@ const blank = <div style={{ minHeight: '100vh', background: 'var(--bg-primary)' 
 function App() {
   // Initialize theme system — auto-detects system preference
   useTheme();
+  // Remember which ad or link brought this visitor (first touch, UTMs only).
+  useEffect(() => { captureAttribution(); }, []);
 
   return (
     <Router>

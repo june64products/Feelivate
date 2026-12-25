@@ -1,0 +1,93 @@
+{
+ "name": "stu",
+ "dur": 52.0,
+ "voice": "JBFqnCBsd6RMkjVDRZzb",
+ "model": "eleven_multilingual_v2",
+ "settings": {
+  "stability": 0.35,
+  "similarity_boost": 0.8,
+  "style": 0.5,
+  "use_speaker_boost": true
+ },
+ "duck_db": 9,
+ "min_gap": 0.2,
+ "vo_gain": 0.95,
+ "lines": [
+  [
+   0.3,
+   "Day one of DSA. Again."
+  ],
+  [
+   2.45,
+   "College, internship, a side project, exams."
+  ],
+  [
+   5.25,
+   "Forty tabs open. No plan. Nobody checks."
+  ],
+  [
+   8.3,
+   "You know what to do. You just don't do it every day."
+  ],
+  [
+   11.4,
+   "Feelivate changes that."
+  ],
+  [
+   13.0,
+   "Write your goal. The real one."
+  ],
+  [
+   17.3,
+   "Four questions. Answer honestly. Nobody knows you better."
+  ],
+  [
+   21.0,
+   "Your week. Not right? Say so."
+  ],
+  [
+   23.3,
+   "Add revision time."
+  ],
+  [
+   24.7,
+   "It rebuilds it around you. Then you lock it."
+  ],
+  [
+   27.5,
+   "One task a day. Done."
+  ],
+  [
+   29.4,
+   "Each night, a sixty-second voice note. The truth, nothing else."
+  ],
+  [
+   33.2,
+   "Keep showing up."
+  ],
+  [
+   35.2,
+   "On Sunday, your real report. What you did, what you skipped."
+  ],
+  [
+   38.9,
+   "Your words, read back. See the mistake."
+  ],
+  [
+   42.3,
+   "One button. Next week is planned around it."
+  ],
+  [
+   44.7,
+   "Week after week, it gets better."
+  ],
+  [
+   47.0,
+   "Day one of DSA. For the last time."
+  ],
+  [
+   49.7,
+   "Feelivate. Free. Start tonight."
+  ]
+ ]
+}
