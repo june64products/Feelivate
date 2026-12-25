@@ -1,6 +1,6 @@
 """Where a sign-up came from — the product's only link to the marketing agents.
 
-The agents are a separate service (repo folder `agency/`, branch `agents`) that
+The agents are a separate service (repo folder `agents/`, branch `agents`) that
 reads this one table. The product writes two facts at the only moments it knows
 them: the ad/UTM labels the browser kept when the account was created, and the
 first time that account locked a week. Nothing personal is stored here — an ad
@@ -22,7 +22,7 @@ _UTM_KEYS = ("utm_source", "utm_medium", "utm_campaign", "utm_content", "landing
 
 
 class SignupSource(Base):
-    """Mirrors the agents' mk_signups table (agency/agents/models.py); keep the columns in step."""
+    """Mirrors the agents' mk_signups table (agents/models.py); keep the columns in step."""
     __tablename__ = "mk_signups"
     __table_args__ = (UniqueConstraint("user_id", name="uq_mk_signups_user"), {"extend_existing": True})
     id = Column(Integer, primary_key=True)
