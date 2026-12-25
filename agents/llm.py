@@ -34,13 +34,22 @@ _PREFER = {
     "pro": ["gemini-3.5-pro", "gemini-3-pro", "gemini-3-pro-preview", "gemini-2.5-pro", "gemini-pro-latest"],
 }
 _AUTO = {"auto": "fast", "auto-fast": "fast", "auto-pro": "pro", "": "fast"}
-# Model families that answer with something other than text.
-_SKIP = ("tts", "image", "embedding", "live", "audio", "robotics", "computer-use", "veo", "imagen", "aqa", "exp")
+# Model families that answer with something other than plain text, or special variants.
+_SKIP = ("tts", "image", "embedding", "live", "audio", "robotics", "computer-use", "veo", "imagen", "aqa", "exp",
+         "banana", "nano", "customtools")
+# Errors that mean the key itself is the problem (switching models cannot help).
+_KEY_ERR = ("api key", "api_key", "leaked", "unregistered callers")
 
 _lock = threading.Lock()
 _models: Dict[str, Any] = {"at": 0.0, "names": None}   # cached list, refreshed hourly
 _bad: set = set()                                       # names Google refused for this key
+_cool: Dict[str, float] = {}                            # name -> time until which it is over quota
 _told: set = set()                                      # fallbacks already logged once
+_last_error = ""                                        # why the last call gave up (dashboard)
+
+
+def _usable(name: str) -> bool:
+    return name not in _bad and _cool.get(name, 0.0) < time.time()
 
 
 def _is_auto(model: str) -> bool:
@@ -97,7 +106,7 @@ def resolve(model: str, kind: Optional[str] = None) -> str:
     names = list_models()
     if names is None:                       # offline / no key: trust the name
         return _PREFER[kind][0] if _is_auto(model) else model
-    usable = [n for n in names if n not in _bad]
+    usable = [n for n in names if _usable(n)]
     if model in usable and not _is_auto(model):
         return model
     pref = next((p for p in _PREFER[kind] if p in usable), None)
@@ -111,6 +120,8 @@ def resolve(model: str, kind: Optional[str] = None) -> str:
         return pref
     if newest:
         return newest
+    if kind == "pro":                       # no Pro the key can use right now: the newest Flash
+        return resolve(model, kind="fast")
     return model if not _is_auto(model) else _PREFER[kind][0]
 
 
@@ -122,13 +133,6 @@ def current_model(model: str = "auto-pro") -> str:
 def _kind_of(model: str) -> str:
     m = (model or "").lower()
     return _AUTO.get(m) or ("pro" if "pro" in m else "fast")
-
-
-def _refused(status: int, msg: str) -> bool:
-    """A model this key cannot use today (not found, retired, not for new keys)."""
-    m = (msg or "").lower()
-    return status == 404 or ("not found" in m or "not available" in m or "no longer" in m
-                             or "not supported" in m or "deprecated" in m)
 
 # Rough list prices (USD per 1M tokens) so the dashboard can show a cost.
 _PRICE = {
@@ -177,72 +181,94 @@ def ask(prompt: str, *, model: str, system: str = "", temperature: float = 0.3,
     if system:
         body["systemInstruction"] = {"parts": [{"text": system}]}
 
+    global _last_error
     wanted = model
+    kind = _kind_of(wanted)
     model = resolve(wanted)
     if model != wanted and wanted not in _told:
         _told.add(wanted)
         logger.info(f"[Agents LLM] using {model} for '{wanted}'")
 
+    # Walk down the ladder: the chosen model, then the next best of its kind,
+    # then (for Pro) the newest Flash — at most four models per call.
+    tried: List[str] = []
     last_err = ""
-    switched = False
-    for attempt in range(3):
+    while model and model not in tried and len(tried) < 4:
+        tried.append(model)
+        got, last_err, why = _call(key, model, body, timeout)
+        if got is not None:
+            parsed, usage = got
+            pin, pout = _price_for(model)
+            tin = int(usage.get("promptTokenCount", 0) or 0)
+            tout = int(usage.get("candidatesTokenCount", 0) or 0)
+            res = LLMResult(parsed)
+            res["_usage"] = {"model": model, "tokens_in": tin, "tokens_out": tout,
+                             "cost": round((tin * pin + tout * pout) / 1_000_000, 6)}
+            return res
+        if why == "key":                     # a dead key: nothing to switch to
+            break
+        if why == "quota":                   # rest this model for 15 minutes
+            _cool[model] = time.time() + 900
+            logger.warning(f"[Agents LLM] {model} over quota; resting it 15 min")
+        elif why == "refused":               # this key cannot use it: remember that
+            _bad.add(model)
+            logger.warning(f"[Agents LLM] {model} refused ({last_err[:90]})")
+        else:                                # network / broken replies: not the model's fault
+            break
+        nxt = resolve(wanted)
+        if nxt in tried and kind == "pro":
+            nxt = resolve(wanted, kind="fast")
+        if nxt in tried:
+            break
+        logger.info(f"[Agents LLM] switching to {nxt}")
+        model = nxt
+    _last_error = f"{model}: {last_err}"[:160]
+    logger.warning(f"[Agents LLM] unavailable ({' → '.join(tried)}): {last_err}")
+    return None
+
+
+def _call(key: str, model: str, body: Dict[str, Any], timeout: int):
+    """One model, up to three tries. Returns ((parsed, usage) | None, error, why)
+    with why in ok / quota / refused / key / network."""
+    err = ""
+    for _ in range(3):
         try:
-            r = requests.post(
-                _API.format(model=model),
-                headers={"x-goog-api-key": key, "Content-Type": "application/json"},
-                json=body,
-                timeout=timeout,
-            )
+            r = requests.post(_API.format(model=model), json=body, timeout=timeout,
+                              headers={"x-goog-api-key": key, "Content-Type": "application/json"})
         except requests.RequestException as e:
-            last_err = f"network: {e}"
+            err = f"network: {e}"
             time.sleep(1.5)
             continue
         if r.status_code == 429:
-            last_err = "quota"
+            err = "quota"
             time.sleep(4)
+            continue
+        if r.status_code >= 500:
+            err = f"google {r.status_code}"
+            time.sleep(2)
             continue
         if r.status_code != 200:
             try:
-                last_err = r.json().get("error", {}).get("message", r.text[:200])
+                err = r.json().get("error", {}).get("message", r.text[:200])
             except Exception:
-                last_err = r.text[:200]
-            # a model this key cannot use: remember that and try the next best, once
-            if _refused(r.status_code, last_err) and not switched:
-                _bad.add(model)
-                nxt = resolve(wanted)
-                if nxt != model:
-                    logger.warning(f"[Agents LLM] {model} refused ({last_err[:80]}); switching to {nxt}")
-                    model, switched = nxt, True
-                    continue
-            # a dead key will not fix itself on retry
-            break
+                err = r.text[:200]
+            low = err.lower()
+            if any(k in low for k in _KEY_ERR):
+                return None, err, "key"
+            return None, err, "refused"
         try:
             data = r.json()
             text = data["candidates"][0]["content"]["parts"][0]["text"]
             usage = data.get("usageMetadata", {})
         except Exception as e:
-            last_err = f"bad response: {e}"
+            err = f"bad response: {e}"
             continue
         parsed = _parse_json(text)
         if parsed is None:
-            last_err = "reply was not valid JSON"
+            err = "reply was not valid JSON"
             continue
-        pin, pout = _price_for(model)
-        tin = int(usage.get("promptTokenCount", 0) or 0)
-        tout = int(usage.get("candidatesTokenCount", 0) or 0)
-        res = LLMResult(parsed)
-        res["_usage"] = {"model": model, "tokens_in": tin, "tokens_out": tout,
-                         "cost": round((tin * pin + tout * pout) / 1_000_000, 6)}
-        return res
-    # Pro over quota: finish the run on the newest Flash instead of without prose.
-    if last_err == "quota" and _kind_of(model) == "pro":
-        alt = resolve(wanted, kind="fast")
-        if alt != model and _kind_of(alt) == "fast":
-            logger.warning(f"[Agents LLM] {model} over quota; using {alt} for this call")
-            return ask(prompt, model=alt, system=system, temperature=temperature,
-                       max_output_tokens=max_output_tokens, timeout=timeout)
-    logger.warning(f"[Agents LLM] unavailable ({model}): {last_err}")
-    return None
+        return (parsed, usage), "", "ok"
+    return None, err, ("quota" if err == "quota" else "network")
 
 
 def _parse_json(text: str) -> Optional[Dict[str, Any]]:
@@ -282,7 +308,7 @@ def status(model: str = "auto", model_pro: str = "auto-pro") -> Dict[str, Any]:
     res = ask('Return {"ok": true}', model=model, max_output_tokens=20, timeout=20)
     used = (res or {}).get("_usage", {}).get("model") if res else None
     if res is None:
-        out.update({"ok": False, "reason": "key or model not working", "model": resolve(model)})
+        out.update({"ok": False, "reason": f"no model answered — {_last_error}"[:200], "model": resolve(model)})
         return out
     out.update({"ok": True, "model": used or resolve(model), "model_pro": resolve(model_pro)})
     return out
