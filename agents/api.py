@@ -81,6 +81,38 @@ def login(body: LoginIn, db: DBSession = Depends(get_db)):
 
 # ── status ──────────────────────────────────────────────────────────────────
 
+_checks: Dict[str, Any] = {"at": 0.0, "data": None}
+_checks_lock = threading.Lock()
+
+
+def _self_checks(db: DBSession) -> Dict[str, Any]:
+    """Does the model answer, does the Page token work — public names only, no
+    secrets, refreshed at most every 10 minutes so /health stays cheap."""
+    import time as _t
+    with _checks_lock:
+        if _checks["data"] is not None and _t.time() - _checks["at"] < 600:
+            return _checks["data"]
+    out: Dict[str, Any] = {"llm": None, "page": None}
+    try:
+        s = cfg.get_all(db)
+        if llm.available():
+            st = llm.status(str(s.get("llm_model") or "auto-pro"), str(s.get("llm_model_pro") or "auto-pro"))
+            out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None}
+        if meta_api.page_configured():
+            try:
+                app = ensure_app(db)
+                me = meta_api.page_client(app.meta_page_id, os.getenv("META_IG_USER_ID")).me()
+                out["page"] = {"ok": True, "page": (me.get("page") or {}).get("name"),
+                               "instagram": (me.get("instagram") or {}).get("username")}
+            except Exception as e:
+                out["page"] = {"ok": False, "reason": str(e)[:120]}
+    except Exception as e:
+        out["error"] = str(e)[:120]
+    with _checks_lock:
+        _checks["at"], _checks["data"] = _t.time(), out
+    return out
+
+
 @router.get("/health")
 def health(db: DBSession = Depends(get_db)):
     app = ensure_app(db)
@@ -90,6 +122,7 @@ def health(db: DBSession = Depends(get_db)):
         "llm_key": llm.available(), "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch),
         "account": app.meta_ad_account_id, "time_zone": app.time_zone, "today": today(db).isoformat(),
         "dashboard_locked": not bool(_passphrase()),
+        "checks": _self_checks(db),
     }
 
 
