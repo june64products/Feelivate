@@ -417,6 +417,65 @@ function Channels() {
   );
 }
 
+const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function dayKey(d: Date) { const p = (n: number) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
+
+/** The calendar: every scheduled video/image, by day, time editable. It grows as you upload more. */
+function Calendar({ posts, approver, busy, onMove, onCancel, onPostNow }: { posts: any[]; approver: boolean; busy: boolean; onMove: (cid: number, iso: string) => void; onCancel: (cid: number) => void; onPostNow: (cid: number) => void }) {
+  const [edit, setEdit] = useState<Record<number, string>>({});
+  const groups: Record<number, any[]> = {};
+  for (const p of posts) if (p.status === 'scheduled' && p.scheduled_at) (groups[p.creative_id] ||= []).push(p);
+  const items = Object.values(groups).map((ps) => ({ cid: ps[0].creative_id, c: ps[0].creative, ps, when: new Date(ps[0].scheduled_at) })).sort((a, b) => a.when.getTime() - b.when.getTime());
+  const byDay: Record<string, typeof items> = {};
+  for (const it of items) (byDay[dayKey(it.when)] ||= []).push(it);
+  const days: Date[] = []; const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const last = items.length ? Math.max(13, Math.ceil((items[items.length - 1].when.getTime() - d0.getTime()) / 86400000)) : 13;
+  for (let i = 0; i <= last; i++) { const d = new Date(d0); d.setDate(d0.getDate() + i); days.push(d); }
+  const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story' } as Record<string, string>)[f] || f;
+  return (
+    <div className="card section">
+      <h3 style={{ margin: 0 }}>Calendar <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{items.length} scheduled · both platforms go at the same moment · times are your local time</span></h3>
+      {!items.length && <p className="muted" style={{ fontSize: 13 }}>Nothing scheduled. Upload files above and give them a time, or a plan.</p>}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 8, marginTop: 10 }}>
+        {days.map((d) => {
+          const k = dayKey(d); const its = byDay[k] || []; const isToday = k === dayKey(new Date());
+          return (
+            <div key={k} style={{ border: `1px solid ${isToday ? 'var(--ink)' : 'var(--line)'}`, borderRadius: 10, padding: 8, minHeight: 72, background: its.length ? 'var(--bg)' : 'transparent' }}>
+              <div style={{ fontSize: 12, fontWeight: 700 }}>{DAY_NAMES[d.getDay()]} {d.getDate()}/{d.getMonth() + 1}{isToday ? <span className="muted" style={{ fontWeight: 500 }}> · today</span> : ''}</div>
+              {its.map((it) => {
+                const first = it.c?.items?.[0]; const isImg = (first?.kind || (it.c?.type === 'video' ? 'video' : 'image')) === 'image';
+                const val = edit[it.cid] ?? toLocalInput(it.when.toISOString());
+                const changed = val !== toLocalInput(it.when.toISOString());
+                return (
+                  <div key={it.cid} style={{ marginTop: 6, padding: 6, border: '1px solid var(--line)', borderRadius: 8, fontSize: 12 }}>
+                    <div className="row" style={{ gap: 6, alignItems: 'center' }}>
+                      {it.c?.file_url ? (isImg ? <img src={it.c.file_url} alt="" style={{ width: 28, height: 36, objectFit: 'cover', borderRadius: 5 }} /> : <video src={it.c.file_url} muted preload="metadata" style={{ width: 28, height: 36, objectFit: 'cover', borderRadius: 5 }} />) : null}
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 700, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: 96 }} title={it.c?.name}>{it.c?.name}</div>
+                        <div className="muted">{it.when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · {fmtLabel(it.ps[0].format)} · {it.ps.map((p: any) => p.platform === 'instagram' ? 'IG' : 'FB').join('+')}</div>
+                      </div>
+                    </div>
+                    {approver && (
+                      <div style={{ marginTop: 6 }}>
+                        <input type="datetime-local" value={val} onChange={(e) => setEdit({ ...edit, [it.cid]: e.target.value })} style={{ width: '100%', padding: 4, border: '1px solid var(--line-2)', borderRadius: 6, fontSize: 11.5 }} />
+                        <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
+                          {changed && <button className="btn sm" style={{ padding: '2px 8px', fontSize: 11.5 }} disabled={busy} onClick={() => { onMove(it.cid, new Date(val).toISOString()); setEdit(({ [it.cid]: _, ...rest }) => rest); }}>Move</button>}
+                          <button className="ghost sm" style={{ padding: '2px 8px', fontSize: 11.5 }} disabled={busy} onClick={() => { if (confirm('Post this now on both platforms?')) onPostNow(it.cid); }}>Now</button>
+                          <button className="ghost sm" style={{ padding: '2px 8px', fontSize: 11.5, color: 'var(--bad)' }} disabled={busy} onClick={() => { if (confirm('Take this off the calendar?')) onCancel(it.cid); }}>Cancel</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function Posting({ session, show, onChange }: { session: Session; show: Show; onChange: () => void }) {
   const { data, reload } = usePoll(() => api.posts(), 6000);
   const [caps, setCaps] = useState<Record<number, string>>({});
@@ -432,6 +491,9 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const [perDay, setPerDay] = useState(1);
   const [start, setStart] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return toLocalInput(d.toISOString()).slice(0, 10); });
   const [tags, setTags] = useState<Record<number, string>>({});
+  const [when1, setWhen1] = useState('');          // single file: the one time (empty = post now)
+  const [reviewFirst, setReviewFirst] = useState(false);
+  const [showCal, setShowCal] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
   const [bulkStart, setBulkStart] = useState(nextSlot(19));
   const [bulkEvery, setBulkEvery] = useState(24);
@@ -448,18 +510,25 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const slotText = ({ 1: '19:00', 2: '12:00 and 19:00', 3: '09:00, 13:00 and 19:00', 4: '09:00, 12:00, 16:00 and 19:00' } as Record<number, string>)[perDay] || `${perDay} a day`;
   const daysNeeded = perDay > 0 ? Math.ceil(groupsToMake / perDay) : 0;
   const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); try { await fn(); show(msg); reload(); onChange(); } catch (e: any) { show(e.message, true); } finally { setBusy(false); } };
+  const single = groupsToMake <= 1;
   const doUpload = async () => {
     if (!files.length) return;
     setBusy(true); setPct(0);
     try {
-      const startIso = perDay > 0 && start ? new Date(start + 'T00:00:00').toISOString() : null;
-      const r = await api.upload(files, note, audience, kind, carousel, { platforms: where, perDay, start: startIso }, setPct);
+      const plan = single
+        ? { platforms: where, perDay: 0, start: null, at: when1 ? new Date(when1).toISOString() : null, now: !when1 && !reviewFirst }
+        : { platforms: where, perDay, start: perDay > 0 && start ? new Date(start + 'T00:00:00').toISOString() : null };
+      const r = await api.upload(files, note, audience, kind, carousel, plan, setPct);
       const n = r.uploaded.length;
-      show(r.scheduled ? `${n} post${n === 1 ? '' : 's'} scheduled — ${perDay} a day at ${slotText}. Captions and keywords are below; edit any before its time.`
-        : `${n} post${n === 1 ? '' : 's'} drafted — read the caption and keywords, pick a time and say yes`);
-      setFiles([]); setNote(''); reload(); onChange();
+      if (r.mode === 'now') show(`Posting now on ${where.replace(',', ' + ')} (${r.publish_mode}) — caption and keywords below`);
+      else if (r.mode === 'at') show(`Scheduled for ${new Date(when1).toLocaleString()} — it is on the calendar; edit the caption any time before`);
+      else if (r.mode === 'plan') { show(`${n} post${n === 1 ? '' : 's'} on the calendar — ${perDay} a day at ${slotText}. Move any of them below.`); setShowCal(true); }
+      else show(`${n} post${n === 1 ? '' : 's'} drafted — read the caption and keywords, pick a time and say yes`);
+      setFiles([]); setNote(''); setWhen1(''); reload(); onChange();
     } catch (e: any) { show(e.message, true); } finally { setBusy(false); setPct(null); }
   };
+  const move = (cid: number, iso: string | null) => act(() => api.creativeSchedule(cid, iso), iso ? `Moved to ${new Date(iso).toLocaleString()}` : `Posting now (${data.publish_mode})`);
+  const cancel = (cid: number) => act(() => api.unpublish(cid), 'Taken off the calendar');
   const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story · 24 h' } as Record<string, string>)[f] || f;
   const approveAt = (p: any, now: boolean) => {
     const w = when[p.id] ?? '';
@@ -471,6 +540,7 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h2 style={{ margin: 0 }}>Posting <span className="hint" style={{ fontSize: 13, color: 'var(--ink-3)', fontWeight: 500 }}>{waiting} waiting for your yes · {scheduled} scheduled · {data.publish_mode === 'live' ? 'posts go to Meta' : 'dry run: nothing is posted yet'}</span></h2>
         <div className="row" style={{ gap: 6 }}>
+          <button className={showCal ? 'btn sm' : 'ghost sm'} onClick={() => setShowCal(!showCal)}>Calendar ({scheduled})</button>
           {session.approver && scheduled > 0 && <button className="btn sm" disabled={busy} onClick={() => { if (confirm(`Publish all ${scheduled} scheduled post(s) right now?`)) act(() => api.publishAll(), `Publishing ${scheduled} post(s) now (${data.publish_mode})`); }}>Publish all scheduled now</button>}
           {session.approver && <button className="ghost sm" disabled={busy} onClick={() => act(async () => { const d = await api.digest(); show(d.sent_to ? `Digest mailed to ${d.sent_to}` : 'Digest written (set report_emails in Settings to receive it by mail)'); }, 'Digest sent')}>Send today’s mail now</button>}
           <button className="ghost sm" onClick={async () => setPage(await api.pageStatus())}>Test Page/Instagram</button>
@@ -479,6 +549,8 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
       {page && <div className="card" style={{ marginTop: 10 }}>{page.ok ? <Pill kind="ok">connected · {page.page?.name}{page.instagram ? ` · @${page.instagram.username}` : ''}</Pill> : <Pill kind="bad">{page.reason}</Pill>}</div>}
 
       {data.page_configured && <Channels />}
+
+      {showCal && <Calendar posts={data.posts} approver={!!session.approver} busy={busy} onMove={(cid, iso) => move(cid, iso)} onCancel={cancel} onPostNow={(cid) => move(cid, null)} />}
 
       {session.approver && (
         <div className="card section">
@@ -513,20 +585,27 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                   <option value="instagram">Instagram only</option>
                   <option value="facebook">Facebook only</option>
                 </select></label>
-                <label>How many a day<select value={perDay} onChange={(e) => setPerDay(+e.target.value)}>
-                  <option value={0}>Don’t schedule yet — I’ll review first</option>
-                  <option value={1}>1 a day (19:00)</option>
-                  <option value={2}>2 a day (12:00, 19:00)</option>
-                  <option value={3}>3 a day (09:00, 13:00, 19:00)</option>
-                  <option value={4}>4 a day (09:00, 12:00, 16:00, 19:00)</option>
-                </select></label>
-                {perDay > 0 && <label>Starting<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>}
+                {single ? (
+                  <label>When <span className="muted">(leave empty = post now)</span><input type="datetime-local" value={when1} onChange={(e) => setWhen1(e.target.value)} /></label>
+                ) : (<>
+                  <label>How many a day<select value={perDay} onChange={(e) => setPerDay(+e.target.value)}>
+                    <option value={0}>Don’t schedule yet — I’ll review first</option>
+                    <option value={1}>1 a day (19:00)</option>
+                    <option value={2}>2 a day (12:00, 19:00)</option>
+                    <option value={3}>3 a day (09:00, 13:00, 19:00)</option>
+                    <option value={4}>4 a day (09:00, 12:00, 16:00, 19:00)</option>
+                  </select></label>
+                  {perDay > 0 && <label>Starting<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>}
+                </>)}
               </div>
-              {perDay > 0 && <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{groupsToMake} post{groupsToMake === 1 ? '' : 's'} over {daysNeeded} day{daysNeeded === 1 ? '' : 's'} at {slotText} (account time). Slots already past today move to the next day. Both platforms post at the same moment.</div>}
+              {single && !when1 && <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, marginTop: 8 }}><input type="checkbox" checked={reviewFirst} onChange={(e) => setReviewFirst(e.target.checked)} style={{ width: 'auto' }} /> Let me read the caption first (don’t post yet)</label>}
+              {!single && perDay > 0 && <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{groupsToMake} post{groupsToMake === 1 ? '' : 's'} over about {daysNeeded} day{daysNeeded === 1 ? '' : 's'} at {slotText} (account time), skipping slots already taken on the calendar. The calendar opens after upload so you can move any of them. Both platforms post at the same moment.</div>}
             </div>
           )}
           <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%` : perDay > 0 ? `Upload & schedule ${groupsToMake || ''} post${groupsToMake === 1 ? '' : 's'}` : `Upload ${files.length || ''} file${files.length === 1 ? '' : 's'}`}</button>
+            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%`
+              : single ? (when1 ? `Schedule for ${new Date(when1).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : reviewFirst ? 'Upload (review first)' : `Post now on ${where === 'instagram,facebook' ? 'Instagram + Facebook' : where}`)
+              : perDay > 0 ? `Upload & put ${groupsToMake} posts on the calendar` : `Upload ${files.length} files (review first)`}</button>
             {files.length > 0 && <span className="muted" style={{ fontSize: 12.5 }}>{files.map((f) => f.name).join(', ')}</span>}
           </div>
           <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Captions are written in the voice of your recent posts, with a keyword line (hashtags picked for reach) you can edit. Images are made Instagram-safe automatically (JPEG, padded to 4:5–1.91:1 for the feed or 9:16 for stories, never cropped). A daily mail at 08:00 lists what went out and what is next.</p>

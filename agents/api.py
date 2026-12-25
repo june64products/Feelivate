@@ -641,12 +641,15 @@ def _prep_image(data: bytes, mime: str, kind: str) -> Tuple[bytes, str]:
 
 def _slot_plan(db: DBSession, per_day: int, start: Optional[datetime], count: int) -> List[datetime]:
     """`count` posting moments (UTC naive), `per_day` a day at the slot times from settings,
-    beginning on the start day (account time) — only moments at least 10 minutes away."""
+    beginning on the start day (account time) — only moments at least 10 minutes away, and
+    never within 30 minutes of something already on the calendar (so a later upload fills
+    the free slots around what is scheduled instead of doubling up)."""
     from .clock import account_tz
     tz = account_tz(db)
     now_local = datetime.now(tz)
     first_day = (start.replace(tzinfo=timezone.utc).astimezone(tz) if start else now_local).date()
     times = cfg.slot_times(db, per_day)
+    taken = [r[0] for r in db.query(MkPost.scheduled_at).filter(MkPost.app_id == APP_ID, MkPost.status == "scheduled", MkPost.scheduled_at.isnot(None)).all()]
     out: List[datetime] = []
     day = first_day
     for _ in range(400):
@@ -656,17 +659,44 @@ def _slot_plan(db: DBSession, per_day: int, start: Optional[datetime], count: in
                 continue
             if local < now_local + timedelta(minutes=10):
                 continue
-            out.append(local.astimezone(timezone.utc).replace(tzinfo=None))
+            utc = local.astimezone(timezone.utc).replace(tzinfo=None)
+            if any(abs((utc - t).total_seconds()) < 1800 for t in taken + out):
+                continue
+            out.append(utc)
             if len(out) >= count:
                 return out
         day += timedelta(days=1)
     return out
 
 
+class ScheduleIn(BaseModel):
+    scheduled_at: Optional[str] = None   # ISO; empty = post now
+
+
+@router.post("/creatives/{cid}/schedule")
+def creative_schedule(cid: int, body: ScheduleIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """Move a video/image on the calendar (both platforms together), or post it now."""
+    when = _parse_when(body.scheduled_at)
+    rows = db.query(MkPost).filter(MkPost.creative_id == cid,
+                                   MkPost.status.in_(("drafted", "rendered", "rejected", "scheduled", "failed", "blocked", "simulated"))).all()
+    if not rows:
+        raise HTTPException(status_code=409, detail="nothing on this creative can be moved (already published or publishing)")
+    out = []
+    for p in rows:
+        publisher.approve(db, p.id, who, None, when)
+        if p.status == "approved":
+            try:
+                _bg(f"publisher:{p.id}", _publish, p.id)
+            except HTTPException:
+                pass
+        out.append({"id": p.id, "platform": p.platform, "status": p.status})
+    return {"ok": True, "posts": out, "scheduled_at": when.isoformat() + "Z" if when else None, "publish_mode": publisher.mode()}
+
+
 @router.post("/media")
 async def media_upload(request: Request, files: List[UploadFile] = File(...), note: str = Form(""), audience: str = Form("habits"),
                        kind: str = Form("feed"), carousel: str = Form("auto"), platforms: str = Form(""),
-                       per_day: int = Form(0), start: str = Form(""),
+                       per_day: int = Form(0), start: str = Form(""), at: str = Form(""), now: int = Form(0),
                        who: str = Depends(approver), db: DBSession = Depends(get_db)):
     """Upload videos and/or images. Feed: a video → Reel (Instagram) + video post (Facebook); one
     image → image post; 2–10 images in one drop → one carousel (or separate posts). Story: every
@@ -742,7 +772,18 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
             for im in images:
                 groups.append(("image", "image", [im], title_of(im)))
 
-    slots = _slot_plan(db, per_day, _parse_when(start) if start else None, len(groups)) if per_day and per_day > 0 else []
+    # when does it go: now (no time given for a single file) / at one moment / a plan / draft only
+    at_when = _parse_when(at) if at else None
+    if now:
+        plan_mode = "now"
+    elif at_when:
+        plan_mode = "at" if at_when > datetime.utcnow() + timedelta(seconds=30) else "now"
+    elif per_day and per_day > 0:
+        plan_mode = "plan"
+    else:
+        plan_mode = "draft"
+    slots = _slot_plan(db, per_day, _parse_when(start) if start else None, len(groups)) if plan_mode == "plan" else []
+    to_publish: List[int] = []
     made = []
     for n, (ctype, fmt, items, title) in enumerate(groups):
         c = MkCreative(app_id=APP_ID, name=title, type=ctype, audience=audience, angle="owner upload", hook=note[:300] or None,
@@ -754,7 +795,7 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
         db.add(c)
         db.flush()
         caps = producer.captions_for(db, title, note, audience, media=("story" if fmt == "story" else ctype))
-        when = slots[n] if n < len(slots) else None
+        when = slots[n] if (plan_mode == "plan" and n < len(slots)) else (at_when if plan_mode == "at" else None)
         post_ids = []
         for pl in platforms:
             p = MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl, format=fmt,
@@ -763,13 +804,23 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
                        status="drafted")
             if when:
                 p.status, p.scheduled_at, p.approved_by, p.approved_at = "scheduled", when, who, datetime.utcnow()
+            elif plan_mode == "now":
+                p.status, p.approved_by, p.approved_at = "approved", who, datetime.utcnow()
             db.add(p)
             db.flush()
             post_ids.append(p.id)
+            if plan_mode == "now":
+                to_publish.append(p.id)
         db.commit()
         made.append({"creative_id": c.id, "name": c.name, "type": ctype, "format": fmt, "files": len(items), "url": c.file_url,
-                     "platforms": platforms, "post_ids": post_ids, "scheduled_at": when.isoformat() + "Z" if when else None})
-    return {"ok": True, "uploaded": made, "scheduled": bool(slots)}
+                     "platforms": platforms, "post_ids": post_ids, "scheduled_at": when.isoformat() + "Z" if when else None,
+                     "status": "publishing" if plan_mode == "now" else ("scheduled" if when else "drafted")})
+    for pid in to_publish:
+        try:
+            _bg(f"publisher:{pid}", _publish, pid)
+        except HTTPException:
+            pass
+    return {"ok": True, "uploaded": made, "mode": plan_mode, "scheduled": plan_mode in ("plan", "at"), "publish_mode": publisher.mode()}
 
 
 @router.get("/media/{name}", include_in_schema=False)
