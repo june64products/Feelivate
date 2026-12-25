@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2.0,<2.1
+psycopg2-binary
+requests
+loguru
+python-dotenv
+APScheduler==3.10.4
+resend

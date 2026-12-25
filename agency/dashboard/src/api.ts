@@ -1,0 +1,67 @@
+// The dashboard talks to /agency/api on the same origin. The passphrase and the
+// signed-in name travel as headers; only approvers may change anything.
+
+const BASE = (import.meta.env.VITE_AGENCY_API as string | undefined) || '/api';
+
+export interface Session { key: string; name: string; approver: boolean }
+
+const SKEY = 'agency_session';
+
+export function getSession(): Session | null {
+  try { const r = localStorage.getItem(SKEY); return r ? JSON.parse(r) : null; } catch { return null; }
+}
+export function setSession(s: Session | null) {
+  try { s ? localStorage.setItem(SKEY, JSON.stringify(s)) : localStorage.removeItem(SKEY); } catch { /* ignore */ }
+}
+
+export class ApiError extends Error { status: number; constructor(status: number, msg: string) { super(msg); this.status = status; } }
+
+async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const s = getSession();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> || {}) };
+  if (s) { headers['X-Agency-Key'] = s.key; headers['X-Agency-Name'] = s.name; }
+  const r = await fetch(BASE + path, { ...init, headers });
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail || j); } catch { /* keep */ }
+    if (r.status === 401) { setSession(null); window.dispatchEvent(new Event('agency:logout')); }
+    throw new ApiError(r.status, msg);
+  }
+  return r.json();
+}
+
+export const api = {
+  health: () => req<any>('/health'),
+  login: (passphrase: string, name: string) => req<{ ok: boolean; name: string; approver: boolean }>('/login', { method: 'POST', body: JSON.stringify({ passphrase, name }) }),
+  today: () => req<any>('/today'),
+  agents: () => req<any>('/agents'),
+  activity: (sinceId: number) => req<any>(`/activity?since_id=${sinceId}`),
+  run: (name: string) => req<any>(`/agents/${name}/run`, { method: 'POST' }),
+  proposals: (status?: string) => req<any>('/proposals' + (status ? `?status=${status}` : '')),
+  approve: (id: number) => req<any>(`/proposals/${id}/approve`, { method: 'POST', body: '{}' }),
+  reject: (id: number, note?: string) => req<any>(`/proposals/${id}/reject`, { method: 'POST', body: JSON.stringify({ note }) }),
+  stop: () => req<any>('/stop', { method: 'POST', body: JSON.stringify({ confirm: true }) }),
+  stopClear: () => req<any>('/stop/clear', { method: 'POST', body: '{}' }),
+  ads: () => req<any>('/ads'),
+  experiments: () => req<any>('/experiments'),
+  experimentUpdate: (id: number, body: any) => req<any>(`/experiments/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+  ideas: () => req<any>('/ideas'),
+  ideaUpdate: (id: number, status: string) => req<any>(`/ideas/${id}`, { method: 'POST', body: JSON.stringify({ status }) }),
+  creatives: () => req<any>('/creatives'),
+  creativeAdd: (body: any) => req<any>('/creatives', { method: 'POST', body: JSON.stringify(body) }),
+  creativeUpdate: (id: number, body: any) => req<any>(`/creatives/${id}`, { method: 'POST', body: JSON.stringify(body) }),
+  reports: () => req<any>('/reports'),
+  posts: () => req<any>('/posts'),
+  postApprove: (id: number, caption?: string) => req<any>(`/posts/${id}/approve`, { method: 'POST', body: JSON.stringify({ caption }) }),
+  postReject: (id: number, note?: string) => req<any>(`/posts/${id}/reject`, { method: 'POST', body: JSON.stringify({ caption: note }) }),
+  postEdit: (id: number, caption: string) => req<any>(`/posts/${id}`, { method: 'POST', body: JSON.stringify({ caption }) }),
+  pageStatus: () => req<any>('/page-status'),
+  settings: () => req<any>('/settings'),
+  settingSet: (key: string, value: any) => req<any>('/settings', { method: 'POST', body: JSON.stringify({ key, value }) }),
+  appSet: (body: any) => req<any>('/app', { method: 'POST', body: JSON.stringify(body) }),
+  brief: () => req<any>('/brief'),
+  briefApprove: () => req<any>('/brief/approve', { method: 'POST', body: '{}' }),
+  briefEdit: (body: any) => req<any>('/brief', { method: 'POST', body: JSON.stringify(body) }),
+  llmStatus: () => req<any>('/llm-status'),
+  metaStatus: () => req<any>('/meta-status'),
+};
