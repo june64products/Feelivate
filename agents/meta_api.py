@@ -252,6 +252,38 @@ class PageClient:
             out["instagram"] = self._get(self.ig_user_id, {"fields": "id,username"})
         return out
 
+    # ── what the channels look like right now (for the dashboard) ────────────
+    def page_overview(self) -> Optional[Dict[str, Any]]:
+        if not self.page_id:
+            return None
+        return self._get(self.page_id, {"fields": "id,name,link,fan_count,followers_count,picture{url}"})
+
+    def instagram_overview(self) -> Optional[Dict[str, Any]]:
+        if not self.ig_user_id:
+            return None
+        return self._get(self.ig_user_id, {"fields": "id,username,name,followers_count,follows_count,media_count,profile_picture_url"})
+
+    def instagram_recent(self, limit: int = 8) -> List[Dict[str, Any]]:
+        if not self.ig_user_id:
+            return []
+        d = self._get(f"{self.ig_user_id}/media", {"fields": "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count", "limit": limit})
+        return list(d.get("data") or [])
+
+    def facebook_recent(self, limit: int = 8) -> List[Dict[str, Any]]:
+        if not self.page_id:
+            return []
+        try:
+            d = self._get(f"{self.page_id}/posts", {"fields": "id,message,created_time,permalink_url,full_picture,likes.summary(true).limit(0),comments.summary(true).limit(0)", "limit": limit})
+        except MetaError:
+            d = self._get(f"{self.page_id}/posts", {"fields": "id,message,created_time,permalink_url,full_picture", "limit": limit})
+        out = []
+        for p in d.get("data") or []:
+            out.append({"id": p.get("id"), "message": p.get("message"), "created_time": p.get("created_time"), "permalink_url": p.get("permalink_url"),
+                        "full_picture": p.get("full_picture"),
+                        "likes": ((p.get("likes") or {}).get("summary") or {}).get("total_count"),
+                        "comments": ((p.get("comments") or {}).get("summary") or {}).get("total_count")})
+        return out
+
     # Facebook Page video post (the Page fetches the file from a public URL)
     def facebook_video_post(self, file_url: str, description: str, title: str) -> Dict[str, Any]:
         if not self.page_id:

@@ -53,8 +53,30 @@ def startup() -> None:
         if _scheduler and os.getenv("MK_SCHEDULER", "1") != "0" and not _scheduler.running:
             _scheduler.start()
             logger.info("[Agents] scheduler started")
+        _first_fetch()
     except Exception as e:
         logger.error(f"[Agents] startup problem: {e}")
+
+
+def _first_fetch() -> None:
+    """Nothing pulled from Meta yet but the read token is there: fetch now in the
+    background instead of waiting for the 06:30 run, so the dashboard is not empty."""
+    if os.getenv("MK_FIRST_FETCH", "1") == "0":
+        return
+    from . import meta_api, pipeline
+    from .models import MkAd
+    if not meta_api.read_configured():
+        return
+    db = SessionLocal()
+    try:
+        have = db.query(MkAd).count()
+    finally:
+        db.close()
+    if have:
+        return
+    import threading
+    threading.Thread(target=pipeline.refresh, args=("first-boot",), daemon=True, name="agents-first-fetch").start()
+    logger.info("[Agents] first Meta fetch started (collector → checker → analyst)")
 
 
 def shutdown() -> None:

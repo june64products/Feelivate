@@ -78,12 +78,12 @@ def collect(db: DBSession, trigger: str = "schedule") -> Dict[str, Any]:
             if not row:
                 row = MkAdDaily(app_id=APP_ID, meta_ad_id=d["meta_ad_id"], date=d["date"])
                 db.add(row)
-            row.spend = d["spend"]
-            row.impressions = d["impressions"]
-            row.reach = d["reach"]
-            row.clicks = d["clicks"]
-            row.link_clicks = d["link_clicks"]
-            row.meta_signups = d["meta_signups"]
+            row.spend = float(d.get("spend") or 0)
+            row.impressions = int(d.get("impressions") or 0)
+            row.reach = int(d.get("reach") or 0)
+            row.clicks = int(d.get("clicks") or 0)
+            row.link_clicks = int(d.get("link_clicks") or 0)
+            row.meta_signups = int(d.get("meta_signups") or 0)
             row.pulled_at = datetime.utcnow()
             written += 1
             # an ad that has results but was not in the list (deleted/archived) still gets a row
@@ -91,7 +91,7 @@ def collect(db: DBSession, trigger: str = "schedule") -> Dict[str, Any]:
                 db.add(MkAd(app_id=APP_ID, meta_ad_id=d["meta_ad_id"], name=d.get("ad_name"),
                             meta_adset_id=d.get("adset_id"), meta_campaign_id=d.get("campaign_id"), status="UNKNOWN"))
         db.commit()
-        spend = round(sum(x["spend"] for x in rows), 2)
+        spend = round(sum(float(x.get("spend") or 0) for x in rows), 2)
         r.log(f"Daily rows written: {written} · spend in window {app.currency} {spend}")
         r.summary = f"{seen} ads, {written} day-rows, {app.currency} {spend} in 7 days; app sign-ups {app_total} ({app_from_ads} from ads)"
         return {"status": "ok", "ads": seen, "rows": written, "spend": spend,

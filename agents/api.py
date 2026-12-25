@@ -239,6 +239,9 @@ def run_agent(name: str, who: str = Depends(approver)):
     if name == "producer":
         _bg("producer", pipeline.run_agent, "producer", f"manual:{who}")
         return {"started": "producer"}
+    if name == "refresh":
+        _bg("refresh", pipeline.refresh, f"manual:{who}")
+        return {"started": "refresh"}
     if name not in pipeline.AGENTS:
         raise HTTPException(status_code=404, detail="Unknown agent")
     _bg(name, pipeline.run_agent, name, f"manual:{who}")
@@ -748,6 +751,36 @@ def post_edit(pid: int, body: PostIn, who: str = Depends(approver), db: DBSessio
         p.caption = body.caption.strip()[:2000]
     db.commit()
     return {"ok": True}
+
+
+_channels: Dict[str, Any] = {"at": 0.0, "data": None}
+
+
+@router.get("/channels")
+def channels(fresh: int = 0, _: str = Depends(viewer), db: DBSession = Depends(get_db)):
+    """The Page and the Instagram account as Meta sees them right now: followers and the
+    latest posts with their likes. Cached ten minutes; ?fresh=1 asks Meta again."""
+    import time as _t
+    if not fresh and _channels["data"] is not None and _t.time() - _channels["at"] < 600:
+        return _channels["data"]
+    if not meta_api.page_configured():
+        return {"ok": False, "reason": "META_PAGE_TOKEN and META_PAGE_ID / META_IG_USER_ID not set"}
+    app = ensure_app(db)
+    client = meta_api.page_client(app.meta_page_id, os.getenv("META_IG_USER_ID"))
+    out: Dict[str, Any] = {"ok": True, "fetched_at": datetime.utcnow().isoformat() + "Z"}
+    try:
+        out["page"] = client.page_overview()
+        out["instagram"] = client.instagram_overview()
+    except Exception as e:
+        return {"ok": False, "reason": str(e)[:300]}
+    for key, fn in (("instagram_recent", client.instagram_recent), ("facebook_recent", client.facebook_recent)):
+        try:
+            out[key] = fn()
+        except Exception as e:
+            out[key] = []
+            out[key + "_error"] = str(e)[:200]
+    _channels["at"], _channels["data"] = _t.time(), out
+    return out
 
 
 @router.get("/page-status")

@@ -70,6 +70,8 @@ export const api = {
   postReject: (id: number, note?: string) => req<any>(`/posts/${id}/reject`, { method: 'POST', body: JSON.stringify({ caption: note }) }),
   postEdit: (id: number, caption: string) => req<any>(`/posts/${id}`, { method: 'POST', body: JSON.stringify({ caption }) }),
   pageStatus: () => req<any>('/page-status'),
+  channels: (fresh = false) => req<any>('/channels' + (fresh ? '?fresh=1' : '')),
+  refresh: () => req<any>('/agents/refresh/run', { method: 'POST' }),
   settings: () => req<any>('/settings'),
   settingSet: (key: string, value: any) => req<any>('/settings', { method: 'POST', body: JSON.stringify({ key, value }) }),
   appSet: (body: any) => req<any>('/app', { method: 'POST', body: JSON.stringify(body) }),

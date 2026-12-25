@@ -63,9 +63,12 @@ export function Today({ health, session, show, onRefresh, go }: { health: any; s
       </div>
 
       <div className="section">
-        <h2>Ads this week <span className="hint">7 days · the app's sign-ups are the true count</span></h2>
+        <div className="row" style={{ justifyContent: 'space-between' }}>
+          <h2 style={{ margin: 0 }}>Ads this week <span className="hint">7 days · the app's sign-ups are the true count</span></h2>
+          {session.approver && n.meta_configured && <button className="ghost sm" onClick={async () => { try { await api.refresh(); show('Fetching from Meta — collector → checker → analyst (about a minute)'); setTimeout(() => { reload(); onRefresh(); }, 20000); } catch (e: any) { show(e.message, true); } }}>Refresh from Meta</button>}
+        </div>
         <div className="card tablewrap">
-          {!n.ads.length ? <div className="empty">{n.meta_configured ? 'No ad results yet — the collector runs at 06:30.' : 'No ad results: the Meta read token is not set yet. Sign-ups are still counted.'}</div> : (
+          {!n.ads.length ? <div className="empty">{n.meta_configured ? 'No ad results in memory yet — press Refresh from Meta (the collector also runs every day at 06:30).' : 'No ad results: the Meta read token is not set yet. Sign-ups are still counted.'}</div> : (
             <table><thead><tr><th>Ad</th><th className="num">Spent</th><th className="num">Sign-ups</th><th className="num">Meta says</th><th className="num">Each</th><th>Verdict</th></tr></thead>
               <tbody>{n.ads.map((a: any) => (
                 <tr key={a.meta_ad_id}><td><b>{a.name}</b><div className="muted" style={{ fontSize: 12 }}>{a.verdict_reason}</div></td><td className="num">{fmtMoney(a.spend, cur)}</td><td className="num">{a.signups}</td><td className="num">{a.meta_signups}</td><td className="num">{a.cost_per_signup ? fmtMoney(a.cost_per_signup, cur) : '—'}</td><td>{verdictPill(a.verdict)}</td></tr>
@@ -374,6 +377,45 @@ function nextSlot(hour = 19, dayOffset = 0) {
   return toLocalInput(d.toISOString());
 }
 
+function Channels() {
+  const { data: ch, reload } = usePoll(() => api.channels(), 600000);
+  const [busy, setBusy] = useState(false);
+  if (!ch) return null;
+  if (!ch.ok) return <div className="card section"><b>Your channels:</b> <Pill kind="bad">{ch.reason}</Pill></div>;
+  const pg = ch.page || {}, ig = ch.instagram || {};
+  const thumb = (src: string | undefined, href: string | undefined, line: string, title?: string) => (
+    <a key={href || line} href={href} target="_blank" rel="noreferrer" title={title || ''} style={{ textDecoration: 'none', color: 'inherit', width: 72 }}>
+      {src ? <img src={src} alt="" style={{ width: 72, height: 90, objectFit: 'cover', borderRadius: 8, border: '1px solid var(--line)', display: 'block' }} />
+        : <div style={{ width: 72, height: 90, borderRadius: 8, border: '1px solid var(--line)', background: 'var(--bg-2, #f4f4f4)', fontSize: 10, padding: 6, overflow: 'hidden' }}>{title?.slice(0, 60)}</div>}
+      <div className="muted" style={{ fontSize: 11, marginTop: 3, textAlign: 'center' }}>{line}</div>
+    </a>
+  );
+  return (
+    <div className="card section">
+      <div className="row" style={{ justifyContent: 'space-between' }}>
+        <h3 style={{ margin: 0 }}>Your channels <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>live from Meta · {new Date(ch.fetched_at).toLocaleTimeString()}</span></h3>
+        <button className="ghost sm" disabled={busy} onClick={async () => { setBusy(true); try { await api.channels(true); reload(); } finally { setBusy(false); } }}>Refresh</button>
+      </div>
+      <div className="grid g2" style={{ marginTop: 10 }}>
+        <div>
+          <b>Facebook · {pg.name || '—'}</b>
+          <div className="muted" style={{ fontSize: 12.5 }}>{pg.followers_count ?? pg.fan_count ?? 0} followers · {pg.fan_count ?? 0} likes{pg.link && <> · <a href={pg.link} target="_blank" rel="noreferrer">open</a></>}</div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {(ch.facebook_recent || []).length ? ch.facebook_recent.map((p: any) => thumb(p.full_picture, p.permalink_url, `♥ ${p.likes ?? 0}${p.comments != null ? ` · ${p.comments} 💬` : ''}`, p.message || new Date(p.created_time).toLocaleDateString())) : <span className="muted" style={{ fontSize: 12.5 }}>No posts on the Page yet{ch.facebook_recent_error ? ` (${ch.facebook_recent_error})` : ''}.</span>}
+          </div>
+        </div>
+        <div>
+          <b>Instagram · @{ig.username || '—'}</b>
+          <div className="muted" style={{ fontSize: 12.5 }}>{ig.followers_count ?? 0} followers · {ig.media_count ?? 0} posts{ig.username && <> · <a href={`https://www.instagram.com/${ig.username}/`} target="_blank" rel="noreferrer">open</a></>}</div>
+          <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+            {(ch.instagram_recent || []).length ? ch.instagram_recent.map((p: any) => thumb(p.thumbnail_url || p.media_url, p.permalink, `♥ ${p.like_count ?? 0} · ${p.comments_count ?? 0} 💬`, p.caption || p.media_type)) : <span className="muted" style={{ fontSize: 12.5 }}>No posts on Instagram yet{ch.instagram_recent_error ? ` (${ch.instagram_recent_error})` : ''}.</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function Posting({ session, show, onChange }: { session: Session; show: Show; onChange: () => void }) {
   const { data, reload } = usePoll(() => api.posts(), 6000);
   const [caps, setCaps] = useState<Record<number, string>>({});
@@ -416,6 +458,8 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
         <button className="ghost sm" onClick={async () => setPage(await api.pageStatus())}>Test Page/Instagram</button>
       </div>
       {page && <div className="card" style={{ marginTop: 10 }}>{page.ok ? <Pill kind="ok">connected · {page.page?.name}{page.instagram ? ` · @${page.instagram.username}` : ''}</Pill> : <Pill kind="bad">{page.reason}</Pill>}</div>}
+
+      {data.page_configured && <Channels />}
 
       {session.approver && (
         <div className="card section">

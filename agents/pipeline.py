@@ -102,6 +102,20 @@ def due_posts() -> Dict[str, Any]:
         db.close()
 
 
+def refresh(trigger: str = "manual") -> Dict[str, Any]:
+    """Pull from Meta now and work out the verdicts: collector → checker → analyst.
+    No proposals, no email — the daily run does those. Used by the dashboard's
+    "Refresh from Meta" and once at first boot when nothing has been fetched yet."""
+    db = SessionLocal()
+    try:
+        out: Dict[str, Any] = {"collector": collector.collect(db, trigger)}
+        out["checker"] = checker.check(db, trigger)
+        out["analyst"] = analyst.analyse(db, trigger)
+        return out
+    finally:
+        db.close()
+
+
 def run_agent(name: str, trigger: str = "manual") -> Dict[str, Any]:
     """The dashboard's Run-now buttons."""
     if name not in AGENTS:
