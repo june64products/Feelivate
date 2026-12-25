@@ -39,7 +39,11 @@ Dashboard at `/`, API at `/api`, docs at `/api/docs`.
 ## Deploy (Northflank, a second service)
 
 Branch `agents` · Dockerfile `agents/Dockerfile` · build context `agents` · port 8000.
-Environment: `DATABASE_URL` (the product's), `MK_DASHBOARD_PASSPHRASE`, `MK_APPROVERS=Aman,Shubham`,
+Environment: `MK_DATABASE_URL` (the agents' own Postgres — Supabase, session pooler URI; all `mk_*`
+tables live there and the product writes `mk_signups` into it too), `DATABASE_URL` (the product's, read
+only for the one-time backfill; without `MK_DATABASE_URL` the agents share it), `SUPABASE_URL` +
+`SUPABASE_SERVICE_KEY` (+ `MK_MEDIA_BUCKET`, default `agents-media`: dropped videos/images go to that
+public bucket instead of the database), `MK_DASHBOARD_PASSPHRASE`, `MK_APPROVERS=Aman,Shubham`,
 `MK_REPORT_EMAILS`, `RESEND_API_KEY`, `FROM_EMAIL`, `MK_ANTHROPIC_API_KEY` (Claude; the model is
 `claude-opus-5` for every agent, `MK_LLM_MODEL` / `MK_LLM_MODEL_PRO` change it),
 `META_READ_TOKEN`, `META_AD_ACCOUNT_ID`, `META_PIXEL_ID`, `META_PAGE_ID`; later `META_PAGE_TOKEN`,

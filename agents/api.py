@@ -19,12 +19,13 @@ import hashlib
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
 
 from .db import get_db
-from . import analyst, brief as brief_mod, checker, llm, manager, meta_api, pipeline, producer, publisher, runner, scheduler, settings as cfg
+from . import analyst, brief as brief_mod, checker, llm, manager, meta_api, pipeline, producer, publisher, runner, scheduler, settings as cfg, storage
+from .db import db_target
 from .clock import today, yesterday
 from .models import (MkAd, MkAgentEvent, MkAgentRun, MkCreative, MkExperiment, MkMedia, MkPost, MkProposal, MkReport, MkSignup,
                      MkTrendIdea)
@@ -132,6 +133,7 @@ def health(db: DBSession = Depends(get_db)):
         "llm_key": llm.available(), "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch),
         "account": app.meta_ad_account_id, "time_zone": app.time_zone, "today": today(db).isoformat(),
         "dashboard_locked": not bool(_passphrase()),
+        "db": db_target(), "storage": storage.configured(),
         "checks": _self_checks(db),
     }
 
@@ -628,9 +630,18 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
         else:
             raise HTTPException(status_code=400, detail=f"{name}: only video or image files")
         mid = uuid.uuid4().hex
+        public = f"{base}{router.prefix}/media/{mid}.{ext}"
+        blob = data
+        if storage.configured():
+            # the file lives in Supabase Storage; the database keeps only the record
+            try:
+                public = storage.upload(f"{mid}.{ext}", data, mime)
+                blob = b""
+            except Exception as e:
+                raise HTTPException(status_code=502, detail=f"{name}: {e}")
         db.add(MkMedia(id=mid, app_id=APP_ID, filename=name, mime=mime, size=len(data),
-                       sha256=hashlib.sha256(data).hexdigest(), data=data, created_by=who))
-        stored.append({"media_id": mid, "url": f"{base}{router.prefix}/media/{mid}.{ext}", "kind": fkind, "mime": mime, "name": name})
+                       sha256=hashlib.sha256(data).hexdigest(), data=blob, url=(public if not blob else None), created_by=who))
+        stored.append({"media_id": mid, "url": public, "kind": fkind, "mime": mime, "name": name})
     if not stored:
         raise HTTPException(status_code=400, detail="no files")
 
@@ -683,6 +694,8 @@ def media_get(name: str, request: Request, db: DBSession = Depends(get_db)):
     m = db.query(MkMedia).filter(MkMedia.id == mid).first()
     if not m:
         raise HTTPException(status_code=404, detail="Not found")
+    if m.url and not m.data:
+        return RedirectResponse(m.url, status_code=307)
     data = m.data
     total = len(data)
     headers = {"Accept-Ranges": "bytes", "Cache-Control": "public, max-age=31536000, immutable", "Content-Disposition": f'inline; filename="{m.filename}"'}
@@ -722,6 +735,9 @@ def media_delete(mid: str, who: str = Depends(approver), db: DBSession = Depends
     for g in gone:
         row = db.query(MkMedia).filter(MkMedia.id == g).first()
         if row:
+            path = storage.path_of(row.url or "")
+            if path:
+                storage.delete(path)
             db.delete(row)
     db.commit()
     return {"ok": True, "deleted": len(gone)}
@@ -860,6 +876,8 @@ def settings_get(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
             "env": {"META_READ_TOKEN": meta_api.read_configured(), "META_WRITE_TOKEN": meta_api.write_configured(),
                     "META_PAGE_TOKEN": meta_api.page_configured(), "ANTHROPIC_API_KEY": llm.available(),
                     "RESEND_API_KEY": bool(os.getenv("RESEND_API_KEY")),
+                    "MK_DATABASE_URL": db_target()["kind"] if db_target()["separate_from_product"] else False,
+                    "SUPABASE_STORAGE": storage.configured(),
                     "MK_RUNNER_MODE": runner.mode(), "MK_PUBLISH_MODE": publisher.mode()}}
 
 

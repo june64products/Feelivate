@@ -279,7 +279,8 @@ class MkMedia(Base):
     mime = Column(String, default="video/mp4")
     size = Column(Integer, default=0)
     sha256 = Column(String, nullable=True)
-    data = Column(LargeBinary, nullable=False)
+    data = Column(LargeBinary, nullable=False)              # empty when the file lives in storage
+    url = Column(String, nullable=True)                     # public URL in Supabase Storage, when used
     created_by = Column(String, nullable=True)
     created_at = Column(DateTime, default=_now)
 

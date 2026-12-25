@@ -13,7 +13,7 @@ from typing import Dict, List, Optional, Tuple
 from loguru import logger
 from sqlalchemy import MetaData, Table, inspect, select
 
-from .db import engine
+from .db import product_engine as engine
 
 _meta = MetaData()
 _users: Optional[Table] = None

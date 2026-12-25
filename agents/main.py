@@ -53,6 +53,10 @@ def startup() -> None:
         if _scheduler and os.getenv("MK_SCHEDULER", "1") != "0" and not _scheduler.running:
             _scheduler.start()
             logger.info("[Agents] scheduler started")
+        from . import storage
+        if storage.configured():
+            import threading
+            threading.Thread(target=storage.ensure_bucket, daemon=True, name="agents-storage-bucket").start()
         _first_fetch()
     except Exception as e:
         logger.error(f"[Agents] startup problem: {e}")
