@@ -110,9 +110,14 @@ def resolve(model: str, kind: Optional[str] = None) -> str:
     return model if not _is_auto(model) else _PREFER[kind][0]
 
 
-def current_model(model: str = "auto") -> str:
+def current_model(model: str = "auto-pro") -> str:
     """For the dashboard: the model a run would use right now."""
     return resolve(model)
+
+
+def _kind_of(model: str) -> str:
+    m = (model or "").lower()
+    return _AUTO.get(m) or ("pro" if "pro" in m else "fast")
 
 
 def _refused(status: int, msg: str) -> bool:
@@ -225,6 +230,13 @@ def ask(prompt: str, *, model: str, system: str = "", temperature: float = 0.3,
         res["_usage"] = {"model": model, "tokens_in": tin, "tokens_out": tout,
                          "cost": round((tin * pin + tout * pout) / 1_000_000, 6)}
         return res
+    # Pro over quota: finish the run on the newest Flash instead of without prose.
+    if last_err == "quota" and _kind_of(model) == "pro":
+        alt = resolve(wanted, kind="fast")
+        if alt != model and _kind_of(alt) == "fast":
+            logger.warning(f"[Agents LLM] {model} over quota; using {alt} for this call")
+            return ask(prompt, model=alt, system=system, temperature=temperature,
+                       max_output_tokens=max_output_tokens, timeout=timeout)
     logger.warning(f"[Agents LLM] unavailable ({model}): {last_err}")
     return None
 

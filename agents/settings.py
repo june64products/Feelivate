@@ -38,9 +38,12 @@ DEFAULTS: Dict[str, Any] = {
         "MK_COMPETITORS",
         "https://www.habitica.com,https://www.focusmate.com,https://www.coach.me,https://www.fabulous.co,https://www.stickk.com",
     ),
-    # model: "auto" = the newest Flash the key can use; "auto-pro" = the newest Pro.
-    # A model name also works, and falls back the same way when the key cannot use it.
-    "llm_model": os.getenv("MK_LLM_MODEL", os.getenv("GEMINI_MODEL", "auto")),
+    # model: "auto-pro" = the newest Pro the key can use (owner's choice: the best model
+    # for every agent); "auto" = the newest Flash (cheaper). A model name also works, and
+    # falls back the same way when the key cannot use it. When Pro is over quota a run
+    # finishes on Flash rather than without prose.
+    # (only MK_LLM_MODEL pins it — the product's own GEMINI_MODEL is not inherited)
+    "llm_model": os.getenv("MK_LLM_MODEL", "auto-pro"),
     "llm_model_pro": os.getenv("MK_LLM_MODEL_PRO", "auto-pro"),
     # posting department
     "post_platforms": os.getenv("MK_POST_PLATFORMS", "instagram,facebook"),
