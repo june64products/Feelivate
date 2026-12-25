@@ -10,8 +10,8 @@ yes. The worker never holds a Meta token.
     python3 tools/video/worker.py --once     # one pass
 
 Environment (put them in tools/video/.worker.env, never in git):
-    AGENCY_API=https://<the agents service>.code.run/api
-    AGENCY_KEY=<the dashboard passphrase>
+    AGENTS_API=https://<the agents service>.code.run/api
+    AGENTS_KEY=<the dashboard passphrase>
     STORAGE_URL=https://<project>.supabase.co          # Supabase Storage (free tier is enough)
     STORAGE_BUCKET=videos                                # a PUBLIC bucket
     STORAGE_KEY=<service role key>                       # or an anon key with an insert policy
@@ -43,8 +43,8 @@ def load_env():
 
 
 def api(path, method="GET", **kw):
-    base = os.environ["AGENCY_API"].rstrip("/")
-    headers = {"X-Agency-Key": os.environ["AGENCY_KEY"], "X-Agency-Name": "render-worker", "Content-Type": "application/json"}
+    base = os.environ["AGENTS_API"].rstrip("/")
+    headers = {"X-Agents-Key": os.environ["AGENTS_KEY"], "X-Agents-Name": "render-worker", "Content-Type": "application/json"}
     r = requests.request(method, base + path, headers=headers, timeout=60, **kw)
     r.raise_for_status()
     return r.json()
@@ -117,7 +117,7 @@ def one_pass():
 
 if __name__ == "__main__":
     load_env()
-    for k in ("AGENCY_API", "AGENCY_KEY"):
+    for k in ("AGENTS_API", "AGENTS_KEY"):
         if not os.getenv(k):
             sys.exit(f"{k} missing — put it in {ENV_FILE}")
     if "--once" in sys.argv:

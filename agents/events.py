@@ -37,8 +37,8 @@ class Run:
             self.db.commit()
         except Exception as e:  # a log line must never break a run
             self.db.rollback()
-            logger.debug(f"[Agency] event not saved: {e}")
-        logger.info(f"[Agency:{self.agent}] {message}")
+            logger.debug(f"[Agents] event not saved: {e}")
+        logger.info(f"[Agents:{self.agent}] {message}")
 
     def log(self, message: str, data: Optional[Dict[str, Any]] = None):
         self._ev("info", message, data)

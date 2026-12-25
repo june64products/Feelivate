@@ -32,7 +32,7 @@ def _load() -> bool:
         _sessions = Table("sessions", _meta, autoload_with=engine)
         return True
     except Exception as e:
-        logger.debug(f"[Agency] product tables not available: {e}")
+        logger.debug(f"[Agents] product tables not available: {e}")
         return False
 
 

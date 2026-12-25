@@ -42,7 +42,7 @@ def daily(trigger: str = "schedule") -> Dict[str, Any]:
         out["manager"] = manager.manage(db, trigger)
     finally:
         db.close()
-    logger.info(f"[Agency] daily run finished: {out}")
+    logger.info(f"[Agents] daily run finished: {out}")
     return out
 
 
@@ -63,7 +63,7 @@ def weekly(trigger: str = "schedule") -> Dict[str, Any]:
         out["planner"] = planner.plan(db, trigger)
     finally:
         db.close()
-    logger.info(f"[Agency] weekly run finished: {out}")
+    logger.info(f"[Agents] weekly run finished: {out}")
     return out
 
 

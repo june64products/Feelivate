@@ -30,5 +30,5 @@ def backfill(db: DBSession) -> int:
             db.commit()
     except Exception as e:
         db.rollback()
-        logger.warning(f"[Agency] backfill skipped: {e}")
+        logger.warning(f"[Agents] backfill skipped: {e}")
     return n

@@ -29,7 +29,7 @@ Layout
   api.py        the dashboard API
   scheduler.py  cron registration on this service's APScheduler
 
-A standalone service: dashboard at /, API at /api (see ../main.py). Reads the product database; writes only mk_* tables.
+A standalone service: dashboard at /, API at /api (see main.py). Reads the product database; writes only mk_* tables.
 Everything here is wrapped so that a failure in the agency can never take the
 product down with it.
 """

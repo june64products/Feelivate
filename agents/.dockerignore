@@ -1,0 +1,8 @@
+dashboard/node_modules
+dashboard/src
+tools/video/sv
+tools/video/node_modules
+tools/video/out
+tools/video/_vo
+*.db
+__pycache__

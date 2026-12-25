@@ -327,7 +327,7 @@ export function Creatives({ session, show }: { session: Session; show: Show }) {
   };
   return (
     <>
-      <h2 style={{ margin: '0 0 10px' }}>Creatives <span className="hint" style={{ fontSize: 13, color: 'var(--ink-3)', fontWeight: 500 }}>briefs render on the Mac: <code>python agency/tools/video/render_brief.py brief-ID.json</code></span></h2>
+      <h2 style={{ margin: '0 0 10px' }}>Creatives <span className="hint" style={{ fontSize: 13, color: 'var(--ink-3)', fontWeight: 500 }}>briefs render on the Mac: <code>python agents/tools/video/render_brief.py brief-ID.json</code></span></h2>
       <div className="grid g2">{data?.creatives?.map((c: any) => (
         <div className="prop" key={c.id}>
           <div className="row" style={{ justifyContent: 'space-between' }}><div className="kind">#{c.id} · {c.audience || '—'} · {c.type}</div>{statusPill(c.status)} {c.rights_ok ? <Pill kind="ok">rights ok</Pill> : <Pill kind="warn">rights?</Pill>}</div>

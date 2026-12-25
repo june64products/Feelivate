@@ -15,18 +15,18 @@ type Tab = typeof TABS[number];
 
 export default function App() {
   const [session, setSess] = useState<Session | null>(() => getSession());
-  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('agency_tab') as Tab) || 'Today');
+  const [tab, setTab] = useState<Tab>(() => (localStorage.getItem('agents_tab') as Tab) || 'Today');
   const [health, setHealth] = useState<any>(null);
   const [pending, setPending] = useState(0);
   const [postsWaiting, setPostsWaiting] = useState(0);
   const [stopArm, setStopArm] = useState(false);
   const { toast, show } = useToast();
 
-  useEffect(() => { localStorage.setItem('agency_tab', tab); }, [tab]);
+  useEffect(() => { localStorage.setItem('agents_tab', tab); }, [tab]);
   useEffect(() => {
     const out = () => setSess(null);
-    window.addEventListener('agency:logout', out);
-    return () => window.removeEventListener('agency:logout', out);
+    window.addEventListener('agents:logout', out);
+    return () => window.removeEventListener('agents:logout', out);
   }, []);
 
   const refreshHealth = useCallback(async () => {
@@ -105,7 +105,7 @@ export default function App() {
 }
 
 function Login({ onDone, locked }: { onDone: (s: Session) => void; locked?: boolean }) {
-  const [name, setName] = useState(localStorage.getItem('agency_name') || '');
+  const [name, setName] = useState(localStorage.getItem('agents_name') || '');
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,7 +114,7 @@ function Login({ onDone, locked }: { onDone: (s: Session) => void; locked?: bool
     setBusy(true); setErr('');
     try {
       const r = await api.login(pw, name);
-      localStorage.setItem('agency_name', r.name);
+      localStorage.setItem('agents_name', r.name);
       onDone({ key: pw, name: r.name, approver: r.approver });
     } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
   };

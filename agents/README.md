@@ -1,6 +1,6 @@
 # Feelivate marketing agents
 
-A separate service, on its own branch (`agents`), in its own folder. It reads the
+A separate service: folder `agents/`, branch `agents`, one name everywhere. It reads the
 product's Postgres and writes only its own `mk_*` tables. The product knows nothing
 about it except one small module (`app/marketing_source.py`) that records where a
 sign-up came from.
@@ -30,16 +30,15 @@ the database and in Meta. `MK_RUNNER_MODE` and `MK_PUBLISH_MODE` default to `dry
 ## Run
 
 ```
-cd agency
-pip install -r requirements.txt
-cd dashboard && npm install && npm run build && cd ..      # → static/
-DATABASE_URL=… MK_DASHBOARD_PASSPHRASE=… uvicorn main:app --port 8012
+pip install -r agents/requirements.txt
+(cd agents/dashboard && npm install && npm run build)        # → agents/static/
+DATABASE_URL=… MK_DASHBOARD_PASSPHRASE=… uvicorn agents.main:app --port 8012   # from the repo root
 ```
 Dashboard at `/`, API at `/api`, docs at `/api/docs`.
 
 ## Deploy (Northflank, a second service)
 
-Branch `agents` · Dockerfile `agency/Dockerfile` · build context `agency` · port 8000.
+Branch `agents` · Dockerfile `agents/Dockerfile` · build context `agents` · port 8000.
 Environment: `DATABASE_URL` (the product's), `MK_DASHBOARD_PASSPHRASE`, `MK_APPROVERS=Aman,Shubham`,
 `MK_REPORT_EMAILS`, `RESEND_API_KEY`, `FROM_EMAIL`, `MK_GEMINI_API_KEY` (+ `MK_LLM_MODEL`),
 `META_READ_TOKEN`, `META_AD_ACCOUNT_ID`, `META_PIXEL_ID`, `META_PAGE_ID`; later `META_PAGE_TOKEN`,
@@ -48,6 +47,6 @@ Environment: `DATABASE_URL` (the product's), `MK_DASHBOARD_PASSPHRASE`, `MK_APPR
 
 ## Tests
 
-`scratch/agency_e2e.py` in the session notes drives the whole thing on SQLite with no tokens:
+`agents_e2e.py` in the session notes drives the whole thing on SQLite with no tokens:
 sign-up attribution, the daily cycle, proposals, dry-run execution, STOP ALL ADS, the weekly
 cycle, the producer, the render report, approving a post, dry-run publishing.

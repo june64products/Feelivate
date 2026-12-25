@@ -22,7 +22,7 @@ def register(scheduler, tz_name: str) -> None:
     global _scheduler
     _scheduler = scheduler
     if scheduler is None:
-        logger.warning("[Agency] no scheduler available — runs are manual only")
+        logger.warning("[Agents] no scheduler available — runs are manual only")
         return
     try:
         h, m = _utc_hm(tz_name, 6, 30)
@@ -35,9 +35,9 @@ def register(scheduler, tz_name: str) -> None:
         scheduler.add_job(pipeline.daily_post, trigger="cron", hour=ph, minute=pm, id="mk_producer", replace_existing=True,
                           misfire_grace_time=3600, coalesce=True)
         scheduler.add_job(pipeline.hourly, trigger="cron", minute="7", id="mk_hourly", replace_existing=True, coalesce=True)
-        logger.info(f"[Agency] jobs registered: daily {h:02d}:{m:02d} UTC, producer {ph:02d}:{pm:02d} UTC, weekly Mon {wh:02d}:{wm:02d} UTC, hourly :07")
+        logger.info(f"[Agents] jobs registered: daily {h:02d}:{m:02d} UTC, producer {ph:02d}:{pm:02d} UTC, weekly Mon {wh:02d}:{wm:02d} UTC, hourly :07")
     except Exception as e:
-        logger.warning(f"[Agency] could not register jobs: {e}")
+        logger.warning(f"[Agents] could not register jobs: {e}")
 
 
 def next_runs() -> Dict[str, Optional[str]]:

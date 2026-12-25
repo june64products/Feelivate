@@ -110,7 +110,7 @@ def ask(prompt: str, *, model: str, system: str = "", temperature: float = 0.3,
         res["_usage"] = {"model": model, "tokens_in": tin, "tokens_out": tout,
                          "cost": round((tin * pin + tout * pout) / 1_000_000, 6)}
         return res
-    logger.warning(f"[Agency LLM] unavailable ({model}): {last_err}")
+    logger.warning(f"[Agents LLM] unavailable ({model}): {last_err}")
     return None
 
 

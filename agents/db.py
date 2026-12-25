@@ -31,8 +31,8 @@ def _clean(url: str) -> str:
 
 DATABASE_URL = os.getenv("DATABASE_URL") or ""
 if not DATABASE_URL:
-    logger.warning("[Agency] DATABASE_URL not set — using local sqlite agency.db")
-    DATABASE_URL = "sqlite:///./agency.db"
+    logger.warning("[Agents] DATABASE_URL not set — using local sqlite agents.db")
+    DATABASE_URL = "sqlite:///./agents.db"
 else:
     DATABASE_URL = _clean(DATABASE_URL)
 

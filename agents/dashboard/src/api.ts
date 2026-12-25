@@ -1,11 +1,11 @@
 // The dashboard talks to /agency/api on the same origin. The passphrase and the
 // signed-in name travel as headers; only approvers may change anything.
 
-const BASE = (import.meta.env.VITE_AGENCY_API as string | undefined) || '/api';
+const BASE = (import.meta.env.VITE_AGENTS_API as string | undefined) || '/api';
 
 export interface Session { key: string; name: string; approver: boolean }
 
-const SKEY = 'agency_session';
+const SKEY = 'agents_session';
 
 export function getSession(): Session | null {
   try { const r = localStorage.getItem(SKEY); return r ? JSON.parse(r) : null; } catch { return null; }
@@ -19,12 +19,12 @@ export class ApiError extends Error { status: number; constructor(status: number
 async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
   const s = getSession();
   const headers: Record<string, string> = { 'Content-Type': 'application/json', ...(init.headers as Record<string, string> || {}) };
-  if (s) { headers['X-Agency-Key'] = s.key; headers['X-Agency-Name'] = s.name; }
+  if (s) { headers['X-Agents-Key'] = s.key; headers['X-Agents-Name'] = s.name; }
   const r = await fetch(BASE + path, { ...init, headers });
   if (!r.ok) {
     let msg = r.statusText;
     try { const j = await r.json(); msg = typeof j.detail === 'string' ? j.detail : JSON.stringify(j.detail || j); } catch { /* keep */ }
-    if (r.status === 401) { setSession(null); window.dispatchEvent(new Event('agency:logout')); }
+    if (r.status === 401) { setSession(null); window.dispatchEvent(new Event('agents:logout')); }
     throw new ApiError(r.status, msg);
   }
   return r.json();

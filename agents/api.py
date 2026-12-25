@@ -36,13 +36,13 @@ def _passphrase() -> str:
     return os.getenv("MK_DASHBOARD_PASSPHRASE", "")
 
 
-def viewer(x_agency_key: str = Header(default=""), x_agency_name: str = Header(default="")) -> str:
+def viewer(x_agents_key: str = Header(default=""), x_agents_name: str = Header(default="")) -> str:
     pw = _passphrase()
     if not pw:
         raise HTTPException(status_code=503, detail="Dashboard locked: MK_DASHBOARD_PASSPHRASE is not set on the server.")
-    if not hmac.compare_digest(x_agency_key or "", pw):
+    if not hmac.compare_digest(x_agents_key or "", pw):
         raise HTTPException(status_code=401, detail="Wrong passphrase.")
-    return (x_agency_name or "viewer").strip()[:60]
+    return (x_agents_name or "viewer").strip()[:60]
 
 
 def approver(name: str = Depends(viewer), db: DBSession = Depends(get_db)) -> str:
@@ -169,7 +169,7 @@ def _bg(name: str, fn, *args):
             fn(*args)
         finally:
             _running[name] = False
-    threading.Thread(target=go, daemon=True, name=f"agency-{name}").start()
+    threading.Thread(target=go, daemon=True, name=f"agents-{name}").start()
 
 
 @router.post("/agents/{name}/run")
