@@ -25,7 +25,7 @@ from .models import (MkAd, MkAgentEvent, MkAgentRun, MkCreative, MkExperiment, M
                      MkTrendIdea)
 from .settings import APP_ID, ensure_app
 
-router = APIRouter(prefix="/api", tags=["agency"])
+router = APIRouter(prefix="/api", tags=["agents"])
 
 _running: Dict[str, bool] = {}
 
