@@ -92,9 +92,17 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
     with _checks_lock:
         if _checks["data"] is not None and _t.time() - _checks["at"] < 600:
             return _checks["data"]
-    out: Dict[str, Any] = {"llm": None, "page": None}
+    out: Dict[str, Any] = {"llm": None, "page": None, "ads": None}
     try:
         s = cfg.get_all(db)
+        if meta_api.read_configured():
+            try:
+                app = ensure_app(db)
+                acc = meta_api.read_client(app.meta_ad_account_id).account()
+                out["ads"] = {"ok": True, "account": acc.get("name"), "currency": acc.get("currency"),
+                              "status": acc.get("account_status")}
+            except Exception as e:
+                out["ads"] = {"ok": False, "reason": str(e)[:120]}
         if llm.available():
             st = llm.status(str(s.get("llm_model") or llm.DEFAULT_MODEL), str(s.get("llm_model_pro") or llm.DEFAULT_MODEL))
             out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None,
