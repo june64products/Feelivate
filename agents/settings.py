@@ -38,13 +38,10 @@ DEFAULTS: Dict[str, Any] = {
         "MK_COMPETITORS",
         "https://www.habitica.com,https://www.focusmate.com,https://www.coach.me,https://www.fabulous.co,https://www.stickk.com",
     ),
-    # model: "auto-pro" = the newest Pro the key can use (owner's choice: the best model
-    # for every agent); "auto" = the newest Flash (cheaper). A model name also works, and
-    # falls back the same way when the key cannot use it. When Pro is over quota a run
-    # finishes on Flash rather than without prose.
-    # (only MK_LLM_MODEL pins it — the product's own GEMINI_MODEL is not inherited)
-    "llm_model": os.getenv("MK_LLM_MODEL", "auto-pro"),
-    "llm_model_pro": os.getenv("MK_LLM_MODEL_PRO", "auto-pro"),
+    # model: Claude Opus 5 for every agent (owner's choice: the best model). Any Claude
+    # model id works here; "pro" is the one the weekly test plan uses.
+    "llm_model": os.getenv("MK_LLM_MODEL", "claude-opus-5"),
+    "llm_model_pro": os.getenv("MK_LLM_MODEL_PRO", os.getenv("MK_LLM_MODEL", "claude-opus-5")),
     # posting department
     "post_platforms": os.getenv("MK_POST_PLATFORMS", "instagram,facebook"),
     "auto_publish": False,          # off: every post waits for a yes on the dashboard

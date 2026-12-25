@@ -96,7 +96,7 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
     try:
         s = cfg.get_all(db)
         if llm.available():
-            st = llm.status(str(s.get("llm_model") or "auto-pro"), str(s.get("llm_model_pro") or "auto-pro"))
+            st = llm.status(str(s.get("llm_model") or llm.DEFAULT_MODEL), str(s.get("llm_model_pro") or llm.DEFAULT_MODEL))
             out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None,
                           "available": st.get("available")}
         if meta_api.page_configured():
@@ -130,7 +130,7 @@ def health(db: DBSession = Depends(get_db)):
 @router.get("/llm-status")
 def llm_status(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
     s = cfg.get_all(db)
-    return llm.status(str(s.get("llm_model") or "auto"), str(s.get("llm_model_pro") or "auto-pro"))
+    return llm.status(str(s.get("llm_model") or llm.DEFAULT_MODEL), str(s.get("llm_model_pro") or llm.DEFAULT_MODEL))
 
 
 @router.get("/meta-status")
@@ -720,7 +720,7 @@ def settings_get(_: str = Depends(viewer), db: DBSession = Depends(get_db)):
                     "time_zone": app.time_zone, "meta_ad_account_id": app.meta_ad_account_id, "meta_pixel_id": app.meta_pixel_id,
                     "meta_page_id": app.meta_page_id, "handover_done": bool(app.handover_done), "kill_switch": bool(app.kill_switch)},
             "env": {"META_READ_TOKEN": meta_api.read_configured(), "META_WRITE_TOKEN": meta_api.write_configured(),
-                    "META_PAGE_TOKEN": meta_api.page_configured(), "GEMINI_API_KEY": llm.available(),
+                    "META_PAGE_TOKEN": meta_api.page_configured(), "ANTHROPIC_API_KEY": llm.available(),
                     "RESEND_API_KEY": bool(os.getenv("RESEND_API_KEY")),
                     "MK_RUNNER_MODE": runner.mode(), "MK_PUBLISH_MODE": publisher.mode()}}
 

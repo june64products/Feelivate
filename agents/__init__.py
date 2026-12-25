@@ -15,7 +15,7 @@ Three rules that must never break, in code and not in prompts:
 Layout
   models.py     the mk_* tables (shared memory for all agents)
   settings.py   limits and rules, stored in the DB with env defaults
-  llm.py        Gemini, with a plain-text fallback when no key works
+  llm.py        Claude (Anthropic SDK), with a plain-text fallback when no key works
   meta_api.py   Meta Marketing API: a read client and a write client
   events.py     agent_runs / agent_events — what the dashboard shows live
   collector.py  (code) pulls 7 days of ad results + app sign-ups

@@ -30,7 +30,7 @@ export function Today({ health, session, show, onRefresh, go }: { health: any; s
   const env = st?.env || {};
   const checks = [
     { ok: !!env.META_READ_TOKEN, what: 'Meta read token + ad account id', how: 'Settings → env on the server (META_READ_TOKEN, META_AD_ACCOUNT_ID). Until then: no ad numbers.' },
-    { ok: !!env.GEMINI_API_KEY, what: 'Model key (Gemini)', how: 'MK_GEMINI_API_KEY on the server. Without it the agents still run; reports come from the template.' },
+    { ok: !!env.ANTHROPIC_API_KEY, what: 'Model key (Claude)', how: 'MK_ANTHROPIC_API_KEY on the server. Without it the agents still run; reports come from the template.' },
     { ok: !!env.RESEND_API_KEY && !!(st?.settings?.report_emails), what: 'Report emails', how: 'Settings → report_emails. The daily page goes there at 07:30.' },
     { ok: !!brief?.brief?.approved_at, what: 'App brief approved', how: 'Settings → Brief → Approve. The planner and runner refuse ad text outside the allowed claims until then.' },
     { ok: !!st?.app?.handover_done && !!env.META_WRITE_TOKEN, what: 'Live changes (handover + write token)', how: 'Only after the agency stops editing ads. Until then every approved change is a dry run.', warn: true },
@@ -548,13 +548,13 @@ export function Settings({ session, show, onChange }: { session: Session; show: 
             <button className="ghost sm" onClick={async () => setLlm(await api.llmStatus())}>Test model</button>
             <button className="ghost sm" onClick={async () => setMeta(await api.metaStatus())}>Test Meta read</button>
           </div>
-          {llm && <div className="sub">Model: {llm.ok ? <Pill kind="ok">ok · {llm.model}{llm.model_pro ? ` · weekly plan: ${llm.model_pro}` : ''}</Pill> : <Pill kind="bad">{llm.reason}{llm.model ? ` (${llm.model})` : ''}</Pill>}</div>}
+          {llm && <div className="sub">Model: {llm.ok ? <Pill kind="ok">ok · {llm.model}{llm.model_pro && llm.model_pro !== llm.model ? ` · weekly plan: ${llm.model_pro}` : ''}</Pill> : <Pill kind="bad">{llm.reason}{llm.model ? ` (${llm.model})` : ''}</Pill>}</div>}
           {llm?.available && <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
-            This key can use · Flash: {(llm.available.fast || []).join(', ') || 'none'} · Pro: {(llm.available.pro || []).join(', ') || 'none'}.
-            <code>auto-pro</code> = always the newest Pro (the default, best quality); <code>auto</code> = the newest Flash (cheaper); or type a name from this list to pin one. If Pro is over quota a run finishes on Flash.
+            This key can use: {(llm.available.models || []).join(', ') || 'none listed'}.
+            <code>claude-opus-5</code> is the default (best quality); type another id from this list in llm_model to change it.
           </p>}
           {meta && <div className="sub">Meta: {meta.ok ? <Pill kind="ok">ok · {meta.account?.name} · {meta.account?.currency} · {meta.account?.timezone_name}</Pill> : <Pill kind="bad">{meta.reason}</Pill>}</div>}
-          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Env vars live on Northflank: MK_DASHBOARD_PASSPHRASE, MK_GEMINI_API_KEY (or GEMINI_API_KEY), META_READ_TOKEN, META_AD_ACCOUNT_ID, META_WRITE_TOKEN (later), MK_RUNNER_MODE=dry|live, RESEND_API_KEY.</p>
+          <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>Env vars live on Northflank: MK_DASHBOARD_PASSPHRASE, MK_ANTHROPIC_API_KEY (or ANTHROPIC_API_KEY), META_READ_TOKEN, META_AD_ACCOUNT_ID, META_WRITE_TOKEN (later), MK_RUNNER_MODE=dry|live, RESEND_API_KEY.</p>
         </div>
         <div className="card">
           <h3>The ad account</h3>
