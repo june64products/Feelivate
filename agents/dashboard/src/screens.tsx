@@ -496,48 +496,85 @@ function CoverStrip({ c, approver, busy, onPick }: { c: any; approver: boolean; 
 }
 
 /** Everything prepared by the AI since the last OK: one look, one button. */
-function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onCover }: { groups: any[][]; approver: boolean; busy: boolean; publishMode: string; onPropose: (cid: number, iso: string | null) => void; onConfirm: () => void; onCover: (cid: number, url: string) => void }) {
+type SaveArgs = { caption: string; hashtags: string; fbCaption: string };
+
+/** New uploads: one card per file, the AI's caption right under it — editable — plus keywords,
+ *  cover and time. One "Looks good" for all of them. */
+function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onCover, onSave, onRemove }: {
+  groups: any[][]; approver: boolean; busy: boolean; publishMode: string;
+  onPropose: (cid: number, iso: string | null) => void; onConfirm: () => void; onCover: (cid: number, url: string) => void;
+  onSave: (ps: any[], v: SaveArgs) => Promise<any>; onRemove: (cid: number) => void;
+}) {
   const [edit, setEdit] = useState<Record<number, string>>({});
+  const [cap, setCap] = useState<Record<number, string>>({});      // by post id
+  const [kw, setKw] = useState<Record<number, string>>({});        // by creative id
+  const [fbOwn, setFbOwn] = useState<Record<number, boolean>>({});  // "Facebook caption differs"
   const preparing = groups.filter((ps) => ps[0].creative?.brief?.preparing).length;
   const ready = groups.length - preparing;
-  const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story' } as Record<string, string>)[f] || f;
+  const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story · 24 h' } as Record<string, string>)[f] || f;
+  const inp: any = { width: '100%', padding: '8px 10px', border: '1px solid var(--line-2)', borderRadius: 8, fontSize: 13, fontFamily: 'inherit', lineHeight: 1.45 };
   return (
     <div className="card section" style={{ border: '2px solid var(--ink)' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <h3 style={{ margin: 0 }}>Review <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{ready} ready{preparing ? ` · ${preparing} still preparing` : ''} · nothing goes out until you press the button</span></h3>
-        {approver && <button className="btn ok sm" disabled={busy || !ready} onClick={() => { if (confirm(`Looks good? ${ready} post(s) go to their proposed time — future ones to the calendar, the rest right now (${publishMode}).`)) onConfirm(); }}>Looks good — publish / schedule {ready}</button>}
+        <h3 style={{ margin: 0 }}>New uploads <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{ready} ready{preparing ? ` · ${preparing} being written` : ''} · nothing goes out until you press the button</span></h3>
+        {approver && <button className="btn ok sm" disabled={busy || !ready} onClick={() => { if (confirm(`Looks good? ${ready} post(s) go to their time — future ones to the calendar, the rest right now (${publishMode}).`)) onConfirm(); }}>Looks good — publish / schedule {ready}</button>}
       </div>
-      <p className="muted" style={{ fontSize: 12.5, margin: '6px 0 0' }}>The AI wrote the caption and keywords, chose a cover for each reel and a time. Change any of it here or in the cards below, then press the button once.</p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 10, marginTop: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12, marginTop: 10 }}>
         {groups.map((ps) => {
-          const c = ps[0].creative; const p = ps[0]; const prep = !!c?.brief?.preparing;
+          const c = ps[0].creative; const prep = !!c?.brief?.preparing;
+          const ig = ps.find((x: any) => x.platform === 'instagram') || ps[0];
+          const fb = ps.find((x: any) => x.platform === 'facebook');
+          const story = ig.format === 'story';
           const first = c?.items?.[0]; const isImg = (first?.kind || (c?.type === 'video' ? 'video' : 'image')) === 'image';
-          const val = edit[c.id] ?? toLocalInput(p.scheduled_at) ?? '';
-          const changed = val !== (toLocalInput(p.scheduled_at) ?? '');
+          const val = edit[c.id] ?? toLocalInput(ig.scheduled_at) ?? '';
+          const changed = val !== (toLocalInput(ig.scheduled_at) ?? '');
+          const capVal = cap[ig.id] ?? ig.caption ?? '';
+          const kwVal = kw[c.id] ?? ig.hashtags ?? '';
+          const differs = fbOwn[c.id] ?? (!!fb && fb.caption !== ig.caption && !!fb.caption);
+          const fbVal = fb ? (cap[fb.id] ?? fb.caption ?? '') : '';
+          const dirty = capVal !== (ig.caption ?? '') || kwVal !== (ig.hashtags ?? '') || (!!fb && (differs ? fbVal : capVal) !== (fb.caption ?? ''));
+          const save = () => { if (dirty && !busy) onSave(ps, { caption: capVal, hashtags: kwVal, fbCaption: differs ? fbVal : capVal }).then(() => { setCap(({ [ig.id]: _a, ...r1 }) => { if (fb) { const { [fb.id]: _b, ...r2 } = r1 as any; return r2; } return r1; }); setKw(({ [c.id]: _k, ...rest }) => rest); }); };
           return (
-            <div key={c.id} style={{ border: '1px solid var(--line)', borderRadius: 10, padding: 10, fontSize: 12.5 }}>
-              <div className="row" style={{ gap: 8, alignItems: 'flex-start' }}>
-                {c?.file_url ? (isImg || c.brief?.cover_url ? <img src={c.brief?.cover_url || c.file_url} alt="" style={{ width: 54, height: 96, objectFit: 'cover', borderRadius: 7 }} /> : <video src={c.file_url} muted preload="metadata" style={{ width: 54, height: 96, objectFit: 'cover', borderRadius: 7 }} />) : null}
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  <div style={{ fontWeight: 700 }}>{c?.name}</div>
-                  <div className="muted">{fmtLabel(p.format)} · {ps.map((x: any) => x.platform === 'instagram' ? 'Instagram' : 'Facebook').join(' + ')}</div>
-                  {prep ? <div style={{ marginTop: 6 }}><Pill kind="warn">looking at the {c.type === 'video' ? 'video' : 'image'}, writing caption and keywords{c.type === 'video' ? ', picking a cover' : ''}…</Pill></div> : (
-                    <>
-                      {c.brief?.seen && <div className="muted" style={{ fontSize: 11.5, marginTop: 4, fontStyle: 'italic' }}>AI saw: {c.brief.seen}</div>}
-                      <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', maxHeight: 76, overflow: 'hidden' }}>{p.caption || <span className="muted">no caption</span>}</div>
-                      {p.hashtags && <div className="muted" style={{ fontSize: 11.5, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.hashtags}</div>}
-                    </>
-                  )}
-                </div>
+            <div key={c.id} style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 10, fontSize: 12.5 }}>
+              <div style={{ position: 'relative' }}>
+                {c?.file_url ? (isImg || c.brief?.cover_url
+                  ? <img src={c.brief?.cover_url || c.file_url} alt="" style={{ width: '100%', maxHeight: 240, objectFit: 'contain', background: '#111', borderRadius: 9, display: 'block' }} />
+                  : <video src={c.file_url} muted controls preload="metadata" style={{ width: '100%', maxHeight: 240, background: '#111', borderRadius: 9, display: 'block' }} />) : null}
+                <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>{c?.name} · {fmtLabel(ig.format)} · {ps.map((x: any) => x.platform === 'instagram' ? 'Instagram' : 'Facebook').join(' + ')}{c?.audience && c.audience !== 'auto' ? ` · for ${c.audience}` : ''}</div>
               </div>
               {!prep && <CoverStrip c={c} approver={approver} busy={busy} onPick={(url) => onCover(c.id, url)} />}
-              {!prep && approver && (
+              {prep ? (
                 <div style={{ marginTop: 8 }}>
-                  <div className="muted" style={{ fontSize: 11.5 }}>Goes out {p.scheduled_at ? `on ${new Date(p.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'as soon as you say OK'}</div>
-                  <div className="row" style={{ gap: 4, marginTop: 4 }}>
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>Caption</label>
+                  <textarea disabled rows={4} style={{ ...inp, marginTop: 4, opacity: 0.7 }} value="" placeholder={`AI is reading the ${c?.type === 'video' ? 'video' : 'image'} and writing the caption and keywords…`} />
+                  <div style={{ marginTop: 6 }}><Pill kind="warn">writing…</Pill></div>
+                </div>
+              ) : story ? (
+                <div className="muted" style={{ marginTop: 8, fontSize: 12.5 }}>Story — no caption. Visible for 24 hours.</div>
+              ) : (
+                <div style={{ marginTop: 8 }}>
+                  {c.brief?.seen && <div className="muted" style={{ fontSize: 11.5, fontStyle: 'italic', marginBottom: 4 }}>AI saw: {c.brief.seen}</div>}
+                  <label style={{ fontSize: 12, fontWeight: 700 }}>Caption{fb && differs ? ' · Instagram' : ''}</label>
+                  <textarea rows={6} disabled={!approver} value={capVal} onChange={(e) => setCap({ ...cap, [ig.id]: e.target.value })} onBlur={save} style={{ ...inp, marginTop: 4 }} />
+                  {fb && (
+                    <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, marginTop: 4 }} className="muted">
+                      <input type="checkbox" checked={differs} disabled={!approver} onChange={(e) => setFbOwn({ ...fbOwn, [c.id]: e.target.checked })} style={{ width: 'auto' }} /> Different caption for Facebook
+                    </label>
+                  )}
+                  {fb && differs && <textarea rows={5} disabled={!approver} value={fbVal} onChange={(e) => setCap({ ...cap, [fb.id]: e.target.value })} onBlur={save} style={{ ...inp, marginTop: 4 }} placeholder="Facebook caption" />}
+                  <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginTop: 8 }}>Keywords / hashtags <span className="muted" style={{ fontWeight: 400 }}>— go under the caption</span></label>
+                  <input value={kwVal} disabled={!approver} onChange={(e) => setKw({ ...kw, [c.id]: e.target.value })} onBlur={save} style={{ ...inp, marginTop: 4, border: '1px dashed var(--line-2)' }} />
+                  {dirty && <div style={{ marginTop: 6 }}><button className="btn sm" disabled={busy} onClick={save}>Save</button> <span className="muted" style={{ fontSize: 11.5 }}>(also saves when you click away)</span></div>}
+                </div>
+              )}
+              {!prep && approver && (
+                <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                  <div className="muted" style={{ fontSize: 11.5 }}>Goes out {ig.scheduled_at ? `on ${new Date(ig.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'as soon as you say OK'}</div>
+                  <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
                     <input type="datetime-local" value={val} onChange={(e) => setEdit({ ...edit, [c.id]: e.target.value })} style={{ padding: 5, border: '1px solid var(--line-2)', borderRadius: 6, fontSize: 12 }} />
                     {changed && <button className="ghost sm" disabled={busy} onClick={() => { onPropose(c.id, val ? new Date(val).toISOString() : null); setEdit(({ [c.id]: _, ...rest }) => rest); }}>Set</button>}
-                    {p.scheduled_at && !changed && <button className="ghost sm" disabled={busy} onClick={() => onPropose(c.id, null)}>Right away</button>}
+                    {ig.scheduled_at && !changed && <button className="ghost sm" disabled={busy} onClick={() => onPropose(c.id, null)}>Right away</button>}
+                    <button className="ghost sm" style={{ color: 'var(--bad)', marginLeft: 'auto' }} disabled={busy} onClick={() => { if (confirm('Remove this upload?')) onRemove(c.id); }}>Remove</button>
                   </div>
                 </div>
               )}
@@ -555,17 +592,12 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const [when, setWhen] = useState<Record<number, string>>({});
   const [page, setPage] = useState<any>(null);
   const [busy, setBusy] = useState(false);
-  const [files, setFiles] = useState<File[]>([]);
   const note = '';            // the AI reads the file itself; no note to type
   const audience = 'auto';    // inferred by the AI from the picture
   const [kind, setKind] = useState<'feed' | 'story'>('feed');
-  const [carousel, setCarousel] = useState<'auto' | '0'>('auto');
+  const [carousel, setCarousel] = useState<'auto' | '0'>('0');   // several images → one post each by default
   const [where, setWhere] = useState<'instagram,facebook' | 'instagram' | 'facebook'>('instagram,facebook');
-  const [perDay, setPerDay] = useState(1);
-  const [start, setStart] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return toLocalInput(d.toISOString()).slice(0, 10); });
   const [tags, setTags] = useState<Record<number, string>>({});
-  const [when1, setWhen1] = useState('');          // single file: the one time (empty = post now)
-  const [reviewFirst, setReviewFirst] = useState(false);
   const [showCal, setShowCal] = useState(false);
   const [pct, setPct] = useState<number | null>(null);
   const [bulkStart, setBulkStart] = useState(nextSlot(19));
@@ -577,29 +609,32 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const waiting = data.posts.filter((p: any) => ['drafted', 'rendered'].includes(p.status)).length;
   const waitingGroups = groups.filter((ps) => ps.some((p: any) => ['drafted', 'rendered'].includes(p.status))).length;
   const scheduled = data.posts.filter((p: any) => p.status === 'scheduled').length;
-  const imgCount = files.filter((f) => f.type.startsWith('image/')).length;
-  const vidCount = files.filter((f) => f.type.startsWith('video/')).length;
-  const groupsToMake = kind === 'story' ? files.length : vidCount + (imgCount >= 2 && carousel === 'auto' ? 1 : imgCount);
-  const slotText = ({ 1: '19:00', 2: '12:00 and 19:00', 3: '09:00, 13:00 and 19:00', 4: '09:00, 12:00, 16:00 and 19:00' } as Record<number, string>)[perDay] || `${perDay} a day`;
-  const daysNeeded = perDay > 0 ? Math.ceil(groupsToMake / perDay) : 0;
   const act = async (fn: () => Promise<any>, msg: string) => { setBusy(true); try { await fn(); show(msg); reload(); onChange(); } catch (e: any) { show(e.message, true); } finally { setBusy(false); } };
-  const single = groupsToMake <= 1;
-  const doUpload = async () => {
-    if (!files.length) return;
+  const startUpload = async (fs: File[]) => {
+    const imgs = fs.filter((f) => f.type.startsWith('image/')).length;
+    const vids = fs.filter((f) => f.type.startsWith('video/')).length;
+    const n = kind === 'story' ? fs.length : vids + (imgs >= 2 && carousel === 'auto' ? 1 : imgs);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const plan = n <= 1
+      ? { platforms: where, perDay: 0, start: null, now: true }
+      : { platforms: where, perDay: 1, start: today.toISOString() };
     setBusy(true); setPct(0);
     try {
-      const plan = single
-        ? { platforms: where, perDay: 0, start: null, at: when1 ? new Date(when1).toISOString() : null, now: !when1 && !reviewFirst }
-        : { platforms: where, perDay, start: perDay > 0 && start ? new Date(start + 'T00:00:00').toISOString() : null };
-      const r = await api.upload(files, note, audience, kind, carousel, plan, setPct);
-      const n = r.uploaded.length;
-      show(`${n} post${n === 1 ? '' : 's'} uploaded — preparing caption, keywords${vidCount ? ', cover frames' : ''} and ${r.mode === 'now' ? '“right away”' : r.mode === 'plan' ? `a plan (${perDay} a day at ${slotText})` : r.mode === 'at' ? 'your time' : 'nothing yet'}. Review in a moment, then press “Looks good”.`);
-      setFiles([]); setWhen1(''); reload(); onChange();
+      await api.upload(fs, note, audience, kind, carousel, plan, setPct);
+      show(`${n} post${n === 1 ? '' : 's'} uploaded — the AI is reading ${n === 1 ? 'it' : 'them'} and writing the caption${n === 1 ? '' : 's'}…`);
+      reload(); onChange();
     } catch (e: any) { show(e.message, true); } finally { setBusy(false); setPct(null); }
+  };
+  const saveGroup = async (ps: any[], v: SaveArgs) => {
+    try {
+      await Promise.all(ps.map((p: any) => api.postEdit(p.id, p.platform === 'facebook' ? v.fbCaption : v.caption, v.hashtags)));
+      show('Saved'); reload();
+    } catch (e: any) { show(e.message, true); }
   };
   const move = (cid: number, iso: string | null) => act(() => api.creativeSchedule(cid, iso), iso ? `Moved to ${new Date(iso).toLocaleString()}` : `Posting now (${data.publish_mode})`);
   const cancel = (cid: number) => act(() => api.unpublish(cid), 'Taken off the calendar');
   const reviewGroups = groups.filter((ps) => ps.some((p: any) => ['drafted', 'rendered'].includes(p.status)) && ps[0].creative?.status !== 'retired');
+  const historyGroups = groups.filter((ps) => !reviewGroups.includes(ps));
   const confirmAll = () => act(async () => { const o = await api.confirm(); show(`${o.scheduled.length} on the calendar · ${o.publishing.length} posting now${o.skipped.length ? ` · ${o.skipped.length} skipped (${o.skipped.map((s: any) => s.why).join(', ')})` : ''}`); if (o.scheduled.length) setShowCal(true); }, 'Done');
   const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story · 24 h' } as Record<string, string>)[f] || f;
   const approveAt = (p: any, now: boolean) => {
@@ -622,67 +657,33 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
 
       {data.page_configured && <Channels />}
 
-      {reviewGroups.length > 0 && <Review groups={reviewGroups} approver={!!session.approver} busy={busy} publishMode={data.publish_mode} onPropose={(cid, iso) => act(() => api.propose(cid, iso), iso ? `Proposed ${new Date(iso).toLocaleString()}` : 'Will go right after your OK')} onConfirm={confirmAll} onCover={(cid, url) => act(() => api.coverSet(cid, url), 'Cover changed')} />}
+      {reviewGroups.length > 0 && <Review groups={reviewGroups} approver={!!session.approver} busy={busy} publishMode={data.publish_mode} onPropose={(cid, iso) => act(() => api.propose(cid, iso), iso ? `Proposed ${new Date(iso).toLocaleString()}` : 'Will go right after your OK')} onConfirm={confirmAll} onCover={(cid, url) => act(() => api.coverSet(cid, url), 'Cover changed')} onSave={saveGroup} onRemove={cancel} />}
 
       {showCal && <Calendar posts={data.posts} approver={!!session.approver} busy={busy} onMove={(cid, iso) => move(cid, iso)} onCancel={cancel} onPostNow={(cid) => move(cid, null)} />}
 
       {session.approver && (
         <div className="card section">
           <h3>Drop videos or images here</h3>
-          <div className="form">
-            <label className="full">Files (mp4 video, jpg/png images; several at once is fine)
-              <input type="file" accept="video/*,image/*" multiple onChange={(e) => setFiles(Array.from(e.target.files || []))} style={{ padding: 8 }} />
-            </label>
-            <label>Post as<select value={kind} onChange={(e) => setKind(e.target.value as any)}>
-              <option value="feed">Feed post (video → Reel, images → image post)</option>
-              <option value="story">Story (24 hours, no caption)</option>
+          <div className="row" style={{ gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+            <label style={{ fontSize: 12.5 }}>Post as<br /><select value={kind} onChange={(e) => setKind(e.target.value as any)} style={{ padding: 8, border: '1px solid var(--line-2)', borderRadius: 8 }}>
+              <option value="feed">Feed (video → Reel, image → post)</option>
+              <option value="story">Story (24 hours)</option>
             </select></label>
-            {kind === 'feed' && imgCount >= 2 && (
-              <label>{imgCount} images<select value={carousel} onChange={(e) => setCarousel(e.target.value as any)}>
-                <option value="auto">One carousel (swipe through, up to 10)</option>
-                <option value="0">Separate posts, one per image</option>
-              </select></label>
-            )}
+            <label style={{ fontSize: 12.5 }}>Where<br /><select value={where} onChange={(e) => setWhere(e.target.value as any)} style={{ padding: 8, border: '1px solid var(--line-2)', borderRadius: 8 }}>
+              <option value="instagram,facebook">Instagram + Facebook</option>
+              <option value="instagram">Instagram only</option>
+              <option value="facebook">Facebook only</option>
+            </select></label>
+            {kind === 'feed' && <label style={{ fontSize: 12.5 }}>Several images<br /><select value={carousel} onChange={(e) => setCarousel(e.target.value as any)} style={{ padding: 8, border: '1px solid var(--line-2)', borderRadius: 8 }}>
+              <option value="0">One post each, own caption</option>
+              <option value="auto">One carousel (swipe)</option>
+            </select></label>}
+            <label style={{ fontSize: 12.5, flex: 1, minWidth: 220 }}>Files — upload starts as soon as you pick them<br />
+              <input type="file" accept="video/*,image/*" multiple disabled={busy} onChange={(e) => { const fs = Array.from(e.target.files || []); e.target.value = ''; if (fs.length) startUpload(fs); }} style={{ padding: 8, width: '100%' }} />
+            </label>
+            {pct !== null && <Pill kind="warn">uploading {pct}%</Pill>}
           </div>
-          <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Nothing else to fill in. After upload the AI looks at the file, writes the caption and keywords, picks a cover for a reel and proposes a time — you review once and press “Looks good”.</p>
-          {files.length > 0 && (
-            <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
-              <div style={{ fontWeight: 700, fontSize: 13.5 }}>Plan</div>
-              <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-                {vidCount > 0 && <>{vidCount} video{vidCount === 1 ? '' : 's'} → {kind === 'story' ? 'video stories' : 'Reels on Instagram, video posts on Facebook'}. </>}
-                {imgCount > 0 && <>{imgCount} image{imgCount === 1 ? '' : 's'} → {kind === 'story' ? 'image stories' : imgCount >= 2 && carousel === 'auto' ? 'one carousel' : 'image posts'}. </>}
-                That is {groupsToMake} post{groupsToMake === 1 ? '' : 's'}.
-              </div>
-              <div className="form" style={{ marginTop: 8 }}>
-                <label>Where<select value={where} onChange={(e) => setWhere(e.target.value as any)}>
-                  <option value="instagram,facebook">Instagram + Facebook</option>
-                  <option value="instagram">Instagram only</option>
-                  <option value="facebook">Facebook only</option>
-                </select></label>
-                {single ? (
-                  <label>When <span className="muted">(leave empty = post now)</span><input type="datetime-local" value={when1} onChange={(e) => setWhen1(e.target.value)} /></label>
-                ) : (<>
-                  <label>How many a day<select value={perDay} onChange={(e) => setPerDay(+e.target.value)}>
-                    <option value={0}>Don’t schedule yet — I’ll review first</option>
-                    <option value={1}>1 a day (19:00)</option>
-                    <option value={2}>2 a day (12:00, 19:00)</option>
-                    <option value={3}>3 a day (09:00, 13:00, 19:00)</option>
-                    <option value={4}>4 a day (09:00, 12:00, 16:00, 19:00)</option>
-                  </select></label>
-                  {perDay > 0 && <label>Starting<input type="date" value={start} onChange={(e) => setStart(e.target.value)} /></label>}
-                </>)}
-              </div>
-              {single && !when1 && <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12.5, marginTop: 8 }}><input type="checkbox" checked={reviewFirst} onChange={(e) => setReviewFirst(e.target.checked)} style={{ width: 'auto' }} /> Let me read the caption first (don’t post yet)</label>}
-              {!single && perDay > 0 && <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>{groupsToMake} post{groupsToMake === 1 ? '' : 's'} over about {daysNeeded} day{daysNeeded === 1 ? '' : 's'} at {slotText} (account time), skipping slots already taken on the calendar. The calendar opens after upload so you can move any of them. Both platforms post at the same moment.</div>}
-            </div>
-          )}
-          <div className="row" style={{ marginTop: 10 }}>
-            <button className="btn sm" disabled={!files.length || busy} onClick={doUpload}>{pct !== null ? `Uploading ${pct}%`
-              : single ? (when1 ? `Upload · propose ${new Date(when1).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : reviewFirst ? 'Upload (no time yet)' : `Upload · propose right away on ${where === 'instagram,facebook' ? 'Instagram + Facebook' : where}`)
-              : perDay > 0 ? `Upload · propose ${groupsToMake} posts, ${perDay} a day` : `Upload ${files.length} files (no times yet)`}</button>
-            {files.length > 0 && <span className="muted" style={{ fontSize: 12.5 }}>{files.map((f) => f.name).join(', ')}</span>}
-          </div>
-          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Captions are written in the voice of your recent posts, with a keyword line (hashtags picked for reach) you can edit. Images are made Instagram-safe automatically (JPEG, padded to 4:5–1.91:1 for the feed or 9:16 for stories, never cropped). A daily mail at 08:00 lists what went out and what is next.</p>
+          <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Each file gets its own card below with the caption the AI wrote from what it saw, the keywords, a cover for reels and a proposed time (one file: right away; several: one a day at 19:00, free slots only). Edit anything, then press “Looks good” once.</p>
         </div>
       )}
 
@@ -699,7 +700,8 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
       )}
 
       {!groups.length && <div className="card empty" style={{ marginTop: 12 }}>Nothing yet. Drop a video or an image above.</div>}
-      {groups.map((ps) => {
+      {historyGroups.length > 0 && <h3 style={{ margin: '16px 0 6px' }}>Scheduled and posted</h3>}
+      {historyGroups.map((ps) => {
         const c = ps[0].creative;
         const ready = c?.status === 'ready' || c?.status === 'in_use';
         const items: any[] = c?.items || [];
