@@ -105,7 +105,7 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
                 out["ads"] = {"ok": True, "account": acc.get("name"), "currency": acc.get("currency"),
                               "status": acc.get("account_status")}
             except Exception as e:
-                out["ads"] = {"ok": False, "reason": str(e)[:120]}
+                out["ads"] = {"ok": False, "reason": " ".join(str(e).split())[:200]}
         if llm.available():
             st = llm.status(str(s.get("llm_model") or llm.DEFAULT_MODEL), str(s.get("llm_model_pro") or llm.DEFAULT_MODEL))
             out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None,
@@ -117,7 +117,7 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
                 out["page"] = {"ok": True, "page": (me.get("page") or {}).get("name"),
                                "instagram": (me.get("instagram") or {}).get("username")}
             except Exception as e:
-                out["page"] = {"ok": False, "reason": str(e)[:120]}
+                out["page"] = {"ok": False, "reason": " ".join(str(e).split())[:200]}
     except Exception as e:
         out["error"] = str(e)[:120]
     with _checks_lock:
