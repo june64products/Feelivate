@@ -120,10 +120,11 @@ def _short(e: Exception) -> str:
 
 
 def ask(prompt: str, *, model: str, system: str = "", temperature: float = 0.3,
-        max_output_tokens: int = 2048, timeout: int = 120) -> Optional[LLMResult]:
+        max_output_tokens: int = 2048, timeout: int = 120, images: Optional[List[bytes]] = None) -> Optional[LLMResult]:
     """Ask for a JSON object. Returns the parsed object, or None when the model
     could not be used — never raises. `temperature` is accepted for the callers'
-    sake and ignored: current Claude models decide that themselves."""
+    sake and ignored: current Claude models decide that themselves. `images` are
+    JPEG bytes shown to the model before the prompt (cover-frame choice)."""
     global _last_error, _no_fallbacks
     c = _client(timeout=float(timeout))
     if c is None:
@@ -138,11 +139,17 @@ def ask(prompt: str, *, model: str, system: str = "", temperature: float = 0.3,
         "Reply with a single JSON object and nothing else — no prose, no code fence."
     # thinking is on by default and counts toward max_tokens: leave room for it
     max_tokens = max(8192, int(max_output_tokens) * 4)
+    content: Any = prompt
+    if images:
+        import base64
+        content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                  "data": base64.standard_b64encode(b).decode("ascii")}} for b in images]
+        content.append({"type": "text", "text": prompt})
 
     last_err = ""
     for attempt in range(3):
         kwargs: Dict[str, Any] = dict(model=model, max_tokens=max_tokens, system=sys_text,
-                                      messages=[{"role": "user", "content": prompt}])
+                                      messages=[{"role": "user", "content": content}])
         if not _no_fallbacks:
             kwargs["extra_headers"] = {"anthropic-beta": _FALLBACK_BETA}
             kwargs["extra_body"] = {"fallbacks": "default"}

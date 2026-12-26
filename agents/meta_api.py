@@ -290,10 +290,14 @@ class PageClient:
         return out
 
     # Facebook Page video post (the Page fetches the file from a public URL)
-    def facebook_video_post(self, file_url: str, description: str, title: str) -> Dict[str, Any]:
+    def facebook_video_post(self, file_url: str, description: str, title: str, thumb: Optional[bytes] = None) -> Dict[str, Any]:
         if not self.page_id:
             raise MetaNotConfigured("META_PAGE_ID is not set")
-        return self._post(f"{self.page_id}/videos", {"file_url": file_url, "description": description, "title": title[:100]})
+        data = {"file_url": file_url, "description": description, "title": title[:100], "access_token": self.token}
+        if thumb:
+            return _check(requests.post(f"{GRAPH}/{self.page_id}/videos", data=data,
+                                        files={"thumb": ("cover.jpg", thumb, "image/jpeg")}, timeout=180))
+        return _check(requests.post(f"{GRAPH}/{self.page_id}/videos", data=data, timeout=TIMEOUT))
 
     def facebook_post_permalink(self, post_id: str) -> Optional[str]:
         try:
@@ -302,10 +306,13 @@ class PageClient:
             return None
 
     # Instagram Reels: create a container, wait until FINISHED, then publish
-    def instagram_create_reel(self, video_url: str, caption: str) -> Dict[str, Any]:
+    def instagram_create_reel(self, video_url: str, caption: str, cover_url: Optional[str] = None) -> Dict[str, Any]:
         if not self.ig_user_id:
             raise MetaNotConfigured("META_IG_USER_ID is not set")
-        return self._post(f"{self.ig_user_id}/media", {"media_type": "REELS", "video_url": video_url, "caption": caption[:2200], "share_to_feed": "true"})
+        d: Dict[str, Any] = {"media_type": "REELS", "video_url": video_url, "caption": caption[:2200], "share_to_feed": "true"}
+        if cover_url:
+            d["cover_url"] = cover_url
+        return self._post(f"{self.ig_user_id}/media", d)
 
     def instagram_container_status(self, container_id: str) -> Dict[str, Any]:
         return self._get(container_id, {"fields": "status_code,status"})

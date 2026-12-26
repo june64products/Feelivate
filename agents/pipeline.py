@@ -81,7 +81,12 @@ def hourly() -> Dict[str, Any]:
         for p in db.query(MkPost).filter(MkPost.status.in_(("approved", "publishing"))).all():
             publisher.publish(db, p.id, trigger="hourly")
             posts += 1
-        return {"expired": expired, "resumed": resumed, "posts": posts}
+        try:
+            reminded = publisher.review_reminders(db)
+        except Exception as e:
+            logger.warning(f"[Agents] review reminders: {e}")
+            reminded = 0
+        return {"expired": expired, "resumed": resumed, "posts": posts, "reminded": reminded}
     finally:
         db.close()
 

@@ -19,7 +19,7 @@ never retried by itself; the dashboard shows the error and a person decides.
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from sqlalchemy.orm import Session as DBSession
@@ -67,6 +67,27 @@ def items_of(cr: Optional[MkCreative]) -> List[Dict[str, str]]:
     if not out and cr.file_url:
         out = [{"url": cr.file_url, "kind": "image" if (cr.type or "video") == "image" else "video"}]
     return out
+
+
+def cover_of(cr: Optional[MkCreative]) -> Optional[str]:
+    """The cover frame chosen for a reel (model / rule / owner), if any."""
+    try:
+        return (json.loads(cr.brief_json or "{}").get("cover_url") or None) if cr else None
+    except Exception:
+        return None
+
+
+def _cover_bytes(url: Optional[str]) -> Optional[bytes]:
+    if not url:
+        return None
+    try:
+        import requests
+        r = requests.get(url, timeout=30)
+        if r.status_code == 200 and len(r.content) > 500:
+            return r.content
+    except Exception:
+        pass
+    return None
 
 
 def _wait_instagram(client, container_id: str, tries: int = 24) -> Tuple[Optional[str], Dict[str, Any]]:
@@ -150,7 +171,7 @@ def publish(db: DBSession, post_id: int, trigger: str = "approval") -> Dict[str,
         try:
             if p.platform == "facebook":
                 if fmt == "video":
-                    reply = client.facebook_video_post(first["url"], caption, cr.name)
+                    reply = client.facebook_video_post(first["url"], caption, cr.name, thumb=_cover_bytes(cover_of(cr)))
                     p.meta_post_id = reply.get("id")
                 elif fmt == "image":
                     reply = client.facebook_photo_post(first["url"], caption)
@@ -167,7 +188,7 @@ def publish(db: DBSession, post_id: int, trigger: str = "approval") -> Dict[str,
             if p.platform == "instagram":
                 if not p.meta_container_id:
                     if fmt == "reel":
-                        c = client.instagram_create_reel(first["url"], caption)
+                        c = client.instagram_create_reel(first["url"], caption, cover_url=cover_of(cr))
                     elif fmt == "image":
                         c = client.instagram_create_image(first["url"], caption)
                     elif fmt == "story":
@@ -294,7 +315,8 @@ def digest_text(db: DBSession) -> Dict[str, Any]:
     failed = db.query(MkPost).filter(MkPost.status.in_(("failed", "blocked")), MkPost.approved_at >= ys).order_by(MkPost.id).all()
     today_sched = db.query(MkPost).filter(MkPost.status == "scheduled", MkPost.scheduled_at >= ts, MkPost.scheduled_at < te).order_by(MkPost.scheduled_at).all()
     later = db.query(MkPost).filter(MkPost.status == "scheduled", MkPost.scheduled_at >= te).count()
-    waiting = db.query(MkPost).filter(MkPost.status.in_(("drafted", "rendered"))).count()
+    waiting_rows = db.query(MkPost).filter(MkPost.status.in_(("drafted", "rendered"))).order_by(MkPost.scheduled_at.asc().nullsfirst(), MkPost.id.asc()).all()
+    waiting = len(waiting_rows)
 
     def line(p: MkPost, when: Optional[datetime]) -> str:
         c = cr.get(p.creative_id)
@@ -308,9 +330,86 @@ def digest_text(db: DBSession) -> Dict[str, Any]:
         lines += ["", f"Did not go out ({len(failed)}):"] + [line(p, p.approved_at) + f" — {(p.error or '')[:120]}" for p in failed]
     lines += ["", f"Scheduled today ({len(today_sched)})" + (":" if today_sched else ": nothing")]
     lines += [line(p, p.scheduled_at) for p in today_sched]
-    lines += ["", f"After today: {later} scheduled · {waiting} waiting for your yes on the dashboard."]
+    if waiting_rows:
+        seen = set()
+        lines += ["", f"Needs your OK ({waiting}) — prepared, not yet confirmed:"]
+        for p in waiting_rows:
+            if p.creative_id in seen:
+                continue
+            seen.add(p.creative_id)
+            c = cr.get(p.creative_id)
+            lines.append(f"  • {c.name if c else p.creative_id} · {format_of(p, c)} · proposed {local(p.scheduled_at) if p.scheduled_at else 'as soon as you say yes'}")
+    lines += ["", f"After today: {later} scheduled · {waiting} waiting for your OK on the dashboard."]
     return {"date": d.isoformat(), "text": "\n".join(lines), "published": len(published), "failed": len(failed),
             "today": len(today_sched), "later": later, "waiting": waiting}
+
+
+def review_text(db: DBSession, creative_ids: List[int], link: str) -> Dict[str, Any]:
+    """The 'come and look' mail after an upload is prepared: one line per post with the
+    proposed moment, the format, the first caption line and whether a cover was chosen."""
+    from .clock import account_tz
+    tz = account_tz(db)
+    rows = db.query(MkCreative).filter(MkCreative.id.in_(creative_ids or [0])).order_by(MkCreative.id).all()
+    lines = [f"{len(rows)} post{'s are' if len(rows) != 1 else ' is'} ready for your OK.", ""]
+    for c in rows:
+        posts = db.query(MkPost).filter(MkPost.creative_id == c.id).all()
+        if not posts:
+            continue
+        p = posts[0]
+        when = p.scheduled_at.replace(tzinfo=timezone.utc).astimezone(tz).strftime("%a %d %b, %H:%M") if p.scheduled_at else "as soon as you say yes"
+        try:
+            brief = json.loads(c.brief_json or "{}")
+        except Exception:
+            brief = {}
+        cover = "cover chosen" if brief.get("cover_url") else ("" if c.type != "video" else "no cover")
+        first_line = (p.caption or "").strip().split("\n")[0][:90]
+        lines.append(f"• {c.name} · {format_of(p, c)} · {'+'.join(x.platform for x in posts)} · {when}" + (f" · {cover}" if cover else ""))
+        if first_line:
+            lines.append(f"    “{first_line}”")
+    lines += ["", "Nothing goes out until you press “Looks good” on the dashboard:", link]
+    return {"count": len(rows), "text": "\n".join(lines)}
+
+
+def review_reminders(db: DBSession, r=None) -> int:
+    """Posts prepared with a proposed time inside the next 3 hours that nobody confirmed yet:
+    one mail per post, once. Returns how many were mailed about."""
+    from . import manager
+    now = datetime.utcnow()
+    rows = db.query(MkPost).filter(MkPost.status.in_(("drafted", "rendered")), MkPost.scheduled_at.isnot(None),
+                                   MkPost.scheduled_at <= now + timedelta(hours=3), MkPost.scheduled_at >= now - timedelta(hours=12)).all()
+    due = []
+    for p in rows:
+        try:
+            meta = json.loads(p.meta_reply) if p.meta_reply else {}
+        except Exception:
+            meta = {}
+        if meta.get("reminded"):
+            continue
+        due.append(p)
+    if not due:
+        return 0
+    cr = {c.id: c for c in db.query(MkCreative).filter(MkCreative.id.in_([p.creative_id for p in due])).all()}
+    from .clock import account_tz
+    tz = account_tz(db)
+    seen = set()
+    lines = ["These are proposed for soon but you have not said OK yet — they will NOT go out until you do:", ""]
+    for p in due:
+        if p.creative_id in seen:
+            continue
+        seen.add(p.creative_id)
+        c = cr.get(p.creative_id)
+        lines.append(f"• {c.name if c else p.creative_id} · {format_of(p, c)} · {p.scheduled_at.replace(tzinfo=timezone.utc).astimezone(tz).strftime('%a %d %b, %H:%M')}")
+    lines += ["", f"Open the dashboard and press “Looks good”: {manager.DASHBOARD_URL or ''}".rstrip()]
+
+    class _R:  # a tiny stand-in when no run is open
+        def warn(self, *a): pass
+        def log(self, *a): pass
+        def error(self, *a): pass
+    manager.send_email(db, f"{len(seen)} post{'s' if len(seen) != 1 else ''} due soon — waiting for your OK", "\n".join(lines), r or _R())
+    for p in due:
+        p.meta_reply = json.dumps({"reminded": now.isoformat()})
+    db.commit()
+    return len(seen)
 
 
 def on_rendered(db: DBSession, creative_id: int) -> int:

@@ -10,3 +10,4 @@ resend
 python-multipart
 anthropic>=0.125
 Pillow
+imageio-ffmpeg

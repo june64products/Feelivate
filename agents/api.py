@@ -19,6 +19,7 @@ import hashlib
 import uuid
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Request, UploadFile
+from loguru import logger
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel
 from sqlalchemy.orm import Session as DBSession
@@ -124,6 +125,14 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
     return out
 
 
+def _frames_available() -> bool:
+    try:
+        from . import frames
+        return frames.available()
+    except Exception:
+        return False
+
+
 def _safe_err(e: Exception) -> str:
     """An error message with no secret in it: strip anything that looks like a password or key."""
     import re
@@ -140,7 +149,7 @@ def health(db: DBSession = Depends(get_db)):
     base = {"runner_mode": runner.mode(), "publish_mode": publisher.mode(),
             "meta_read": meta_api.read_configured(), "meta_write": meta_api.write_configured(), "meta_page": meta_api.page_configured(),
             "llm_key": llm.available(), "dashboard_locked": not bool(_passphrase()),
-            "db": db_target(), "storage": storage.configured()}
+            "db": db_target(), "storage": storage.configured(), "covers": _frames_available()}
     try:
         app = ensure_app(db)
     except Exception as e:
@@ -596,6 +605,21 @@ MAX_UPLOAD = int(os.getenv("MK_MAX_UPLOAD_MB", "200")) * 1024 * 1024
 IMG_MAX_BYTES = 8 * 1024 * 1024          # Instagram's limit for an image
 
 
+def _put_media(db: DBSession, name: str, data: bytes, mime: str, ext: str, who: str, base: str) -> Tuple[str, str]:
+    """Store one file (Supabase Storage when configured, else the database) and return
+    (media id, public URL). Raises RuntimeError when Storage refuses."""
+    mid = uuid.uuid4().hex
+    public = f"{base}{router.prefix}/media/{mid}.{ext}"
+    blob = data
+    if storage.configured():
+        public = storage.upload(f"{mid}.{ext}", data, mime)      # RuntimeError on failure
+        blob = b""
+    db.add(MkMedia(id=mid, app_id=APP_ID, filename=name, mime=mime, size=len(data),
+                   sha256=hashlib.sha256(data).hexdigest(), data=blob, url=(public if not blob else None), created_by=who))
+    db.flush()
+    return mid, public
+
+
 def _prep_image(data: bytes, mime: str, kind: str) -> Tuple[bytes, str]:
     """Make an image Meta accepts: JPEG, upright, inside the ratio limits (feed 4:5 … 1.91:1,
     story 9:16 — padded on a dark canvas, never cropped), at most 1440 px wide and 8 MB.
@@ -649,7 +673,8 @@ def _slot_plan(db: DBSession, per_day: int, start: Optional[datetime], count: in
     now_local = datetime.now(tz)
     first_day = (start.replace(tzinfo=timezone.utc).astimezone(tz) if start else now_local).date()
     times = cfg.slot_times(db, per_day)
-    taken = [r[0] for r in db.query(MkPost.scheduled_at).filter(MkPost.app_id == APP_ID, MkPost.status == "scheduled", MkPost.scheduled_at.isnot(None)).all()]
+    taken = [r[0] for r in db.query(MkPost.scheduled_at).filter(MkPost.app_id == APP_ID, MkPost.status.in_(("scheduled", "drafted", "rendered")),
+                                                                 MkPost.scheduled_at.isnot(None)).all()]
     out: List[datetime] = []
     day = first_day
     for _ in range(400):
@@ -735,19 +760,11 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
             fkind, ext = "image", ("jpg" if mime == "image/jpeg" else (mime.split("/")[-1] or "img"))
         else:
             raise HTTPException(status_code=400, detail=f"{name}: only video or image files")
-        mid = uuid.uuid4().hex
-        public = f"{base}{router.prefix}/media/{mid}.{ext}"
-        blob = data
-        if storage.configured():
-            # the file lives in Supabase Storage; the database keeps only the record
-            try:
-                public = storage.upload(f"{mid}.{ext}", data, mime)
-                blob = b""
-            except Exception as e:
-                raise HTTPException(status_code=502, detail=f"{name}: {e}")
-        db.add(MkMedia(id=mid, app_id=APP_ID, filename=name, mime=mime, size=len(data),
-                       sha256=hashlib.sha256(data).hexdigest(), data=blob, url=(public if not blob else None), created_by=who))
-        stored.append({"media_id": mid, "url": public, "kind": fkind, "mime": mime, "name": name})
+        try:
+            mid, public = _put_media(db, name, data, mime, ext, who, base)
+        except RuntimeError as e:
+            raise HTTPException(status_code=502, detail=f"{name}: {e}")
+        stored.append({"media_id": mid, "url": public, "kind": fkind, "mime": mime, "name": name, "bytes": data if fkind == "video" else b""})
     if not stored:
         raise HTTPException(status_code=400, detail="no files")
 
@@ -772,7 +789,9 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
             for im in images:
                 groups.append(("image", "image", [im], title_of(im)))
 
-    # when does it go: now (no time given for a single file) / at one moment / a plan / draft only
+    # when should it go: now (no time given) / at one moment / a plan (N a day) / no proposal.
+    # Nothing is posted or scheduled here — the posts are PREPARED (caption, keywords, cover,
+    # proposed time) and wait for one "Looks good" on the dashboard.
     at_when = _parse_when(at) if at else None
     if now:
         plan_mode = "now"
@@ -782,45 +801,200 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
         plan_mode = "plan"
     else:
         plan_mode = "draft"
-    slots = _slot_plan(db, per_day, _parse_when(start) if start else None, len(groups)) if plan_mode == "plan" else []
-    to_publish: List[int] = []
+    plan = {"mode": plan_mode, "at": at_when.isoformat() + "Z" if at_when else None, "per_day": int(per_day or 0), "start": start or None}
     made = []
-    for n, (ctype, fmt, items, title) in enumerate(groups):
+    cids: List[int] = []
+    for ctype, fmt, items, title in groups:
         c = MkCreative(app_id=APP_ID, name=title, type=ctype, audience=audience, angle="owner upload", hook=note[:300] or None,
                        file_url=items[0]["url"], sha256=None, rights_ok=True, status="ready", created_by=who,
-                       brief_json=json.dumps({"source": "upload", "kind": kind, "note": note[:1000],
+                       brief_json=json.dumps({"source": "upload", "kind": kind, "note": note[:1000], "preparing": True, "plan": plan,
                                               "media_id": items[0]["media_id"], "media_ids": [i["media_id"] for i in items],
                                               "items": [{"url": i["url"], "kind": i["kind"], "mime": i["mime"], "media_id": i["media_id"]} for i in items],
                                               "ad": {"primary_text": "", "headline": "Build my first week free", "cta": "SIGN_UP"}}))
         db.add(c)
         db.flush()
-        caps = producer.captions_for(db, title, note, audience, media=("story" if fmt == "story" else ctype))
-        when = slots[n] if (plan_mode == "plan" and n < len(slots)) else (at_when if plan_mode == "at" else None)
         post_ids = []
         for pl in platforms:
-            p = MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl, format=fmt,
-                       caption=caps.get(pl) or caps.get("facebook") or "",
-                       hashtags=("" if fmt == "story" else (caps.get("keywords") or s["post_hashtags"])),
-                       status="drafted")
-            if when:
-                p.status, p.scheduled_at, p.approved_by, p.approved_at = "scheduled", when, who, datetime.utcnow()
-            elif plan_mode == "now":
-                p.status, p.approved_by, p.approved_at = "approved", who, datetime.utcnow()
+            p = MkPost(app_id=APP_ID, creative_id=c.id, date=today(db).isoformat(), platform=pl, format=fmt, caption="", hashtags="", status="drafted")
             db.add(p)
             db.flush()
             post_ids.append(p.id)
-            if plan_mode == "now":
-                to_publish.append(p.id)
-        db.commit()
+        cids.append(c.id)
         made.append({"creative_id": c.id, "name": c.name, "type": ctype, "format": fmt, "files": len(items), "url": c.file_url,
-                     "platforms": platforms, "post_ids": post_ids, "scheduled_at": when.isoformat() + "Z" if when else None,
-                     "status": "publishing" if plan_mode == "now" else ("scheduled" if when else "drafted")})
-    for pid in to_publish:
+                     "platforms": platforms, "post_ids": post_ids, "status": "preparing"})
+    db.commit()
+    payload = {c_id: {"title": title, "fmt": fmt, "ctype": ctype, "video": next((i.get("bytes") for i in items if i["kind"] == "video"), b"") or b"",
+                      "media_id": items[0]["media_id"]} for c_id, (ctype, fmt, items, title) in zip(cids, groups)}
+    link = f"{base}/"
+    if os.getenv("MK_PREPARE_SYNC", "0") == "1":
+        _prepare_batch(cids, payload, who, base, link, note, audience)
+    else:
+        threading.Thread(target=_prepare_batch, args=(cids, payload, who, base, link, note, audience), daemon=True, name="agents-prepare").start()
+    return {"ok": True, "uploaded": made, "mode": plan_mode, "preparing": os.getenv("MK_PREPARE_SYNC", "0") != "1", "publish_mode": publisher.mode()}
+
+
+def _prepare_batch(cids: List[int], payload: Dict[int, Dict[str, Any]], who: str, base: str, link: str, note: str, audience: str) -> None:
+    """After an upload: cover frames for each video (rule pick, then the model's pick), a caption
+    and a keyword line per post, and a proposed moment from the plan. Then one mail: 'ready for
+    your OK'. Runs in the background; the dashboard shows 'preparing…' until it is done."""
+    from .db import SessionLocal
+    from . import frames
+    from .events import run as _run
+    db = SessionLocal()
+    try:
+        with _run(db, "producer", f"prepare:{who}") as r:
+            s = cfg.get_all(db)
+            first = db.query(MkCreative).filter(MkCreative.id == cids[0]).first() if cids else None
+            plan = (json.loads(first.brief_json or "{}").get("plan") or {}) if first else {}
+            mode = plan.get("mode") or "draft"
+            slots: List[datetime] = []
+            if mode == "plan":
+                slots = _slot_plan(db, int(plan.get("per_day") or 1), _parse_when(plan.get("start")) if plan.get("start") else None, len(cids))
+            at_when = _parse_when(plan.get("at")) if plan.get("at") else None
+            for n, cid in enumerate(cids):
+                c = db.query(MkCreative).filter(MkCreative.id == cid).first()
+                if not c:
+                    continue
+                brief = json.loads(c.brief_json or "{}")
+                info = payload.get(cid, {})
+                # 1. covers for a video
+                if info.get("video") and info.get("fmt") != "story":
+                    try:
+                        stills, dur = frames.extract(info["video"])
+                        if dur:
+                            c.length_sec = float(dur)
+                        covers = []
+                        for i, (t, jpg) in enumerate(stills):
+                            mid, url = _put_media(db, f"cover-{info.get('media_id', cid)}-{i}.jpg", jpg, "image/jpeg", "jpg", who, base)
+                            covers.append({"t": t, "url": url, "media_id": mid, **frames.score(jpg)})
+                        if covers:
+                            pick = frames.rule_pick(covers)
+                            by, why = "rule", "sharpest, well-lit frame"
+                            mi, mwhy = frames.model_pick([j for _, j in stills], f"Title: {info.get('title')}. What it shows: {note or '—'}.", str(s["llm_model"]))
+                            if mi is not None:
+                                pick, by, why = mi, "model", mwhy
+                            brief.update({"covers": covers, "cover_url": covers[pick]["url"], "cover_index": pick, "cover_by": by, "cover_why": why})
+                            r.log(f"#{cid} {c.name}: {len(covers)} cover frames, picked #{pick} by {by}" + (f" — {why}" if why else ""))
+                        else:
+                            r.log(f"#{cid} {c.name}: no cover frames (ffmpeg missing or video unreadable)")
+                    except Exception as e:
+                        r.warn(f"#{cid} covers skipped: {type(e).__name__}: {str(e)[:120]}")
+                # 2. caption + keywords
+                caps = producer.captions_for(db, c.name, note, audience, r=r, media=("story" if info.get("fmt") == "story" else (info.get("ctype") or c.type or "video")))
+                # 3. the proposed moment
+                when = slots[n] if (mode == "plan" and n < len(slots)) else (at_when if mode == "at" else None)
+                for p in db.query(MkPost).filter(MkPost.creative_id == cid).all():
+                    if p.status == "drafted":
+                        p.caption = caps.get(p.platform) or caps.get("facebook") or ""
+                        p.hashtags = "" if p.format == "story" else (caps.get("keywords") or s["post_hashtags"])
+                        p.scheduled_at = when
+                brief["preparing"] = False
+                c.brief_json = json.dumps(brief, ensure_ascii=False)
+                db.commit()
+            txt = publisher.review_text(db, cids, link)
+            r.decision(f"{len(cids)} post(s) prepared for review ({mode})", {"creatives": cids})
+            r.summary = f"{len(cids)} prepared → waiting for OK"
+            try:
+                from . import manager
+                manager.send_email(db, f"{txt['count']} post{'s' if txt['count'] != 1 else ''} ready for your OK", txt["text"], r)
+            except Exception as e:
+                r.warn(f"review mail: {e}")
+    except Exception as e:
+        logger.warning(f"[Agents] prepare failed: {e}")
         try:
-            _bg(f"publisher:{pid}", _publish, pid)
-        except HTTPException:
+            for cid in cids:
+                c = db.query(MkCreative).filter(MkCreative.id == cid).first()
+                if c:
+                    b = json.loads(c.brief_json or "{}")
+                    b["preparing"] = False
+                    b["prepare_error"] = str(e)[:200]
+                    c.brief_json = json.dumps(b)
+            db.commit()
+        except Exception:
             pass
-    return {"ok": True, "uploaded": made, "mode": plan_mode, "scheduled": plan_mode in ("plan", "at"), "publish_mode": publisher.mode()}
+    finally:
+        db.close()
+
+
+class ConfirmIn(BaseModel):
+    creative_ids: Optional[List[int]] = None   # empty = everything that is waiting
+
+
+@router.post("/posts/confirm")
+def posts_confirm(body: ConfirmIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """The one 'Looks good': every prepared post goes where its proposed time says — a future
+    moment → scheduled (calendar), none or past → posted now."""
+    q = db.query(MkPost).filter(MkPost.app_id == APP_ID, MkPost.status.in_(("drafted", "rendered")))
+    if body.creative_ids:
+        q = q.filter(MkPost.creative_id.in_(body.creative_ids))
+    rows = q.order_by(MkPost.scheduled_at.asc().nullsfirst(), MkPost.id.asc()).all()
+    cr = {c.id: c for c in db.query(MkCreative).filter(MkCreative.id.in_([p.creative_id for p in rows] or [0])).all()}
+    out = {"scheduled": [], "publishing": [], "skipped": []}
+    for p in rows:
+        c = cr.get(p.creative_id)
+        try:
+            brief = json.loads(c.brief_json or "{}") if c else {}
+        except Exception:
+            brief = {}
+        if brief.get("preparing"):
+            out["skipped"].append({"id": p.id, "why": "still preparing"})
+            continue
+        if len((p.caption or "").strip()) < 10 and publisher.format_of(p, c) != "story":
+            out["skipped"].append({"id": p.id, "why": "caption empty"})
+            continue
+        when = p.scheduled_at if (p.scheduled_at and p.scheduled_at > datetime.utcnow() + timedelta(seconds=30)) else None
+        publisher.approve(db, p.id, who, None, when)
+        if p.status == "approved":
+            try:
+                _bg(f"publisher:{p.id}", _publish, p.id)
+            except HTTPException:
+                pass
+            out["publishing"].append(p.id)
+        else:
+            out["scheduled"].append(p.id)
+    return {"ok": True, **out, "publish_mode": publisher.mode()}
+
+
+class ProposeIn(BaseModel):
+    scheduled_at: Optional[str] = None   # empty = "as soon as I say yes"
+
+
+@router.post("/creatives/{cid}/propose")
+def creative_propose(cid: int, body: ProposeIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """Change the proposed moment of a prepared post before saying yes (both platforms together)."""
+    when = _parse_when(body.scheduled_at)
+    rows = db.query(MkPost).filter(MkPost.creative_id == cid, MkPost.status.in_(("drafted", "rendered"))).all()
+    if not rows:
+        raise HTTPException(status_code=409, detail="nothing waiting on this creative")
+    for p in rows:
+        p.scheduled_at = when
+    c = db.query(MkCreative).filter(MkCreative.id == cid).first()
+    if c:
+        b = json.loads(c.brief_json or "{}")
+        b.setdefault("plan", {})["mode"] = "at" if when else "now"
+        c.brief_json = json.dumps(b, ensure_ascii=False)
+    db.commit()
+    return {"ok": True, "scheduled_at": when.isoformat() + "Z" if when else None}
+
+
+class CoverIn(BaseModel):
+    url: str
+
+
+@router.post("/creatives/{cid}/cover")
+def creative_cover(cid: int, body: CoverIn, who: str = Depends(approver), db: DBSession = Depends(get_db)):
+    """The owner taps another frame as the reel's cover."""
+    c = db.query(MkCreative).filter(MkCreative.id == cid).first()
+    if not c:
+        raise HTTPException(status_code=404, detail="Not found")
+    b = json.loads(c.brief_json or "{}")
+    urls = [x.get("url") for x in b.get("covers") or []]
+    if body.url not in urls:
+        raise HTTPException(status_code=400, detail="not one of this video's frames")
+    b.update({"cover_url": body.url, "cover_index": urls.index(body.url), "cover_by": "owner", "cover_why": f"chosen by {who}"})
+    c.brief_json = json.dumps(b, ensure_ascii=False)
+    db.commit()
+    return {"ok": True, "cover_url": body.url}
 
 
 @router.get("/media/{name}", include_in_schema=False)
