@@ -562,7 +562,7 @@ function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onC
                     </label>
                   )}
                   {fb && differs && <textarea rows={5} disabled={!approver} value={fbVal} onChange={(e) => setCap({ ...cap, [fb.id]: e.target.value })} onBlur={save} style={{ ...inp, marginTop: 4 }} placeholder="Facebook caption" />}
-                  <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginTop: 8 }}>Keywords / hashtags <span className="muted" style={{ fontWeight: 400 }}>— go under the caption</span></label>
+                  <label style={{ fontSize: 12, fontWeight: 700, display: 'block', marginTop: 8 }}>[ Keywords ] <span className="muted" style={{ fontWeight: 400 }}>— search phrases in square brackets, posted on the line under the caption (hashtags are already in the caption’s last line)</span></label>
                   <input value={kwVal} disabled={!approver} onChange={(e) => setKw({ ...kw, [c.id]: e.target.value })} onBlur={save} style={{ ...inp, marginTop: 4, border: '1px dashed var(--line-2)' }} />
                   {dirty && <div style={{ marginTop: 6 }}><button className="btn sm" disabled={busy} onClick={save}>Save</button> <span className="muted" style={{ fontSize: 11.5 }}>(also saves when you click away)</span></div>}
                 </div>
@@ -634,7 +634,9 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const move = (cid: number, iso: string | null) => act(() => api.creativeSchedule(cid, iso), iso ? `Moved to ${new Date(iso).toLocaleString()}` : `Posting now (${data.publish_mode})`);
   const cancel = (cid: number) => act(() => api.unpublish(cid), 'Taken off the calendar');
   const reviewGroups = groups.filter((ps) => ps.some((p: any) => ['drafted', 'rendered'].includes(p.status)) && ps[0].creative?.status !== 'retired');
-  const historyGroups = groups.filter((ps) => !reviewGroups.includes(ps));
+  // removed uploads (every post cancelled or deleted, nothing live) disappear instead of lingering as "rejected"
+  const gone = (ps: any[]) => ps.every((p: any) => ['rejected', 'deleted'].includes(p.status));
+  const historyGroups = groups.filter((ps) => !reviewGroups.includes(ps) && !gone(ps));
   const confirmAll = () => act(async () => { const o = await api.confirm(); show(`${o.scheduled.length} on the calendar · ${o.publishing.length} posting now${o.skipped.length ? ` · ${o.skipped.length} skipped (${o.skipped.map((s: any) => s.why).join(', ')})` : ''}`); if (o.scheduled.length) setShowCal(true); }, 'Done');
   const fmtLabel = (f: string) => ({ reel: 'Reel', video: 'Video', image: 'Image', carousel: 'Carousel', story: 'Story · 24 h' } as Record<string, string>)[f] || f;
   const approveAt = (p: any, now: boolean) => {
@@ -731,7 +733,7 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                   act(async () => { const o = await api.unpublish(c.id); show(`${o.cancelled.length} cancelled · ${o.deleted.length} deleted on Facebook${o.manual.length ? ` · ${o.manual.length} to delete by hand on Instagram` : ''}${o.failed.length ? ` · ${o.failed.length} failed` : ''}`); }, 'Removed');
                 }}>Remove everywhere</button>
               )}
-              {session.approver && c?.brief?.media_id && ps.every((p: any) => !['published', 'publishing'].includes(p.status)) && (
+              {session.approver && c?.brief?.media_id && c?.status !== 'retired' && ps.every((p: any) => !['published', 'publishing'].includes(p.status)) && (
                 <button className="ghost sm" style={{ marginTop: 6 }} disabled={busy} onClick={() => { if (confirm('Delete this file and its posts?')) act(() => api.mediaDelete(c.brief.media_id), 'Deleted'); }}>Delete file</button>
               )}
             </div>
@@ -748,7 +750,7 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
                     {p.format === 'story' ? <div className="muted" style={{ fontSize: 12.5 }}>Stories carry no caption. Visible for 24 hours.</div>
                       : editable ? <>
                         <textarea className="caption" value={caps[p.id] ?? p.caption} onChange={(e) => setCaps({ ...caps, [p.id]: e.target.value })} />
-                        <label style={{ display: 'block', fontSize: 12, marginTop: 6 }}>Keywords (go under the caption — picked for reach, edit freely)
+                        <label style={{ display: 'block', fontSize: 12, marginTop: 6 }}>[ Keywords ] (search phrases under the caption — picked for reach, edit freely)
                           <input value={tags[p.id] ?? p.hashtags ?? ''} onChange={(e) => setTags({ ...tags, [p.id]: e.target.value })} style={{ width: '100%', padding: '7px 9px', border: '1px dashed var(--line-2)', borderRadius: 8, fontSize: 12.5, fontFamily: 'inherit' }} />
                         </label>
                       </> : <div style={{ fontSize: 13.5, whiteSpace: 'pre-wrap' }}>{p.caption}{p.hashtags ? <div className="muted" style={{ fontSize: 12, marginTop: 4 }}>{p.hashtags}</div> : null}</div>}

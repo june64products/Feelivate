@@ -150,7 +150,7 @@ def publish(db: DBSession, post_id: int, trigger: str = "approval") -> Dict[str,
         if fmt == "story":
             caption = ""                                   # stories carry no text on either platform
         elif p.hashtags and p.hashtags not in caption:
-            caption = f"{caption}\n\n{p.hashtags}".strip()
+            caption = f"{caption}\n{p.hashtags}".strip()     # the [ keyword ] block right under the caption
         hit = [b for b in banned if b and b.lower() in caption.lower()]
         if hit:
             return _finish(db, p, "blocked", f"caption uses banned words: {hit}", r)
@@ -283,8 +283,28 @@ def unpublish(db: DBSession, creative_id: int, by: str) -> Dict[str, Any]:
                 out["manual"].append({"id": p.id, "permalink": p.permalink})
         cr.status = "retired"
         db.commit()
+        # nothing of it is left on Meta → the files go too (Storage + rows), so "Remove" really removes
+        still_live = db.query(MkPost).filter(MkPost.creative_id == creative_id, MkPost.status.in_(("published", "publishing"))).count()
+        out["files_deleted"] = 0
+        if not still_live:
+            try:
+                from . import storage
+                from .models import MkMedia
+                ids = set(json.loads(cr.brief_json or "{}").get("media_ids") or [])
+                ids.update(x.get("media_id") for x in (json.loads(cr.brief_json or "{}").get("covers") or []) if x.get("media_id"))
+                for mid in ids:
+                    row = db.query(MkMedia).filter(MkMedia.id == mid).first()
+                    if row:
+                        path = storage.path_of(row.url or "")
+                        if path:
+                            storage.delete(path)
+                        db.delete(row)
+                        out["files_deleted"] += 1
+                db.commit()
+            except Exception as e:
+                r.warn(f"files not deleted: {e}")
         r.decision(f"creative #{creative_id} removed: {len(out['cancelled'])} cancelled, {len(out['deleted'])} deleted on Facebook, "
-                   f"{len(out['manual'])} to delete by hand on Instagram, {len(out['failed'])} failed")
+                   f"{len(out['manual'])} to delete by hand on Instagram, {len(out['failed'])} failed, {out['files_deleted']} file(s) deleted")
         out["ok"] = True
         return out
     return {"ok": False}

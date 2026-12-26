@@ -1041,10 +1041,9 @@ def media_get(name: str, request: Request, db: DBSession = Depends(get_db)):
 @router.delete("/media/{mid}")
 def media_delete(mid: str, who: str = Depends(approver), db: DBSession = Depends(get_db)):
     m = db.query(MkMedia).filter(MkMedia.id == mid).first()
-    if not m:
-        raise HTTPException(status_code=404, detail="Not found")
     gone = {mid}
     # every creative built on this file (a carousel lists all its files) is retired with its waiting posts
+    # (also when the file itself is already gone — pressing Delete twice must not say "Not found")
     for c in db.query(MkCreative).filter((MkCreative.brief_json.like(f"%{mid}%")) | (MkCreative.file_url.like(f"%/media/{mid}.%"))).all():
         for p in db.query(MkPost).filter(MkPost.creative_id == c.id, MkPost.status.in_(("drafted", "rendered", "scheduled"))).all():
             p.status = "rejected"

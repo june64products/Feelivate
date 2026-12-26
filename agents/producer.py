@@ -194,6 +194,50 @@ def recent_captions(limit: int = 4) -> List[str]:
     return caps[:limit]
 
 
+STYLE_EXAMPLE = (
+    '"After work." You\'ve said it every evening since January.\n'
+    "Standup. Reviews. A client call. The commute.\n"
+    "8:30 pm. Nothing left.\n"
+    "At work, someone checks. For your goal, nobody.\n"
+    "Feelivate changes that.\n"
+    "Say what you want. It builds a week that fits your real calendar, 45 minutes a night, and locks it. "
+    "One task a night. A voice note before bed. On Sunday, the honest report, and next week built from it.\n"
+    "After work. Not someday. Tonight.\n"
+    "Free in early access. No credit card. Link in bio. #careergrowth #systemdesign #upskilling #softwareengineer #worklifebalance"
+)
+STYLE_EXAMPLE_KEYWORDS = "[ software engineer career growth, upskilling after work, tech job switch prep, system design routine, working professionals India, time management for developers, productivity app, daily accountability, evening routine ]"
+DEFAULT_KEYWORDS = "[ accountability app, daily goals, 7 day plan, build a habit, stay consistent, productivity app India, one task a day, honest weekly report, feelivate ]"
+CLOSE_IG = "Free in early access. No credit card. Link in bio."
+CLOSE_FB = "Free in early access. No credit card. feelivate.com"
+
+
+def _clean_phrases(raw: Any, banned: List[str], limit: int = 12) -> str:
+    """The search-keyword block under the caption: '[ phrase, phrase, … ]' — plain words,
+    no hashtags, de-duplicated, no banned words, 12 at most."""
+    items: List[str] = []
+    if isinstance(raw, str):
+        raw = raw.strip().strip("[]").split(",")
+    for k in raw or []:
+        t = " ".join(str(k).replace("#", " ").split()).strip(" ,.;").lower()
+        if 2 < len(t) <= 60 and t not in items and not _banned_hit(t, banned):
+            items.append(t)
+        if len(items) >= limit:
+            break
+    return f"[ {', '.join(items)} ]" if items else ""
+
+
+def _with_close(caption: str, close: str, tags: str) -> str:
+    """Make sure the caption ends with the closing line and the inline hashtags, once."""
+    body = (caption or "").strip()
+    lines = [ln.rstrip() for ln in body.split("\n")]
+    # drop a closing line the model already wrote (any variant) and any trailing hashtag-only lines
+    while lines and (lines[-1].lower().startswith("free in early access") or lines[-1].lower().startswith("free on feelivate")
+                     or (lines[-1].strip() and all(w.startswith("#") for w in lines[-1].split()))):
+        lines.pop()
+    last = f"{close} {tags}".strip()
+    return ("\n".join(lines).strip() + "\n" + last).strip()
+
+
 def _clean_keywords(raw: Any, banned: List[str], limit: int = 15) -> str:
     """A tidy hashtag line: lowercase, unique, no banned words, 15 at most."""
     items: List[str] = []
@@ -239,36 +283,52 @@ def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, me
         looking = "No picture is attached; write from the title and note."
     res = llm.ask(
         f"You write social captions for Feelivate's own Instagram and Facebook Page. This one is for {what}. {looking}\n"
-        "Feelivate: an AI accountability partner — you type one goal, it builds a 7-day plan you lock, sends one task a day "
-        "by email, asks for a 60-second voice note at night, and writes an honest report on Sunday. Free in early access at feelivate.com.\n"
-        "Standard: a first line that stops the scroll (a true, specific moment taken from what you see — not a question, not "
-        "clickbait), then 2–4 short lines that walk through what the viewer sees, one line on what Feelivate does about it, and a "
-        "last line that ends with 'Free on feelivate.com'. Plain words, short sentences, no emojis, no exclamation marks, no "
-        "guarantees, nothing about the viewer's mental health, only the allowed claims, never the banned words. Match the voice of "
-        "the page's recent captions when examples are given. Do NOT put hashtags inside the captions.\n"
-        "Keywords: 12–15 hashtags for reach — about half broad (large audiences in productivity / study / habits / self-improvement), "
-        "half specific to what is in this file (the scene, the audience, the activity); lowercase, no spaces, no banned words, "
-        "no duplicates; put 'feelivate' first.\n"
+        "Feelivate: an AI accountability partner — you type one goal, it builds a 7-day plan that fits your real calendar and "
+        "locks it, sends one task a day by email, asks for a 60-second voice note at night, and writes an honest report on Sunday "
+        "with next week built from it. Free in early access, no credit card.\n"
+        "THE FORMAT that gets reach on this page (follow it exactly):\n"
+        "  1. The body: 6–9 very short lines, each its own line. A true, specific moment taken from what you SEE opens it "
+        "(a quoted phrase the viewer would say works well). Two or three lines of the situation, concrete nouns, times of day. "
+        "Then the turn: 'At work, someone checks. For your goal, nobody.' style — someone checks / nobody checks. Then "
+        "'Feelivate changes that.' and 2–3 lines on what it does (the week, one task a night, the voice note, the Sunday report). "
+        "A last short punch line ('After work. Not someday. Tonight.').\n"
+        "  2. Do NOT write the closing line or the hashtags — the code adds 'Free in early access. No credit card. Link in bio.' "
+        "plus your hashtags after the body.\n"
+        "Plain words, short sentences, no emojis, no exclamation marks, no guarantees, nothing about the viewer's mental health, "
+        "only the allowed claims, never the banned words. Match the voice of the example and of the page's recent captions.\n"
+        "Example of the exact voice and shape (a different video — do not copy its lines):\n" + STYLE_EXAMPLE + "\n" + STYLE_EXAMPLE_KEYWORDS + "\n"
+        "hashtags: 4–6 for reach — mostly the audience's own big tags (career, study, fitness, habits…) plus one or two specific "
+        "to the scene; lowercase, no spaces, no banned words. NOT 'feelivate'.\n"
+        "keywords: 8–12 SEARCH PHRASES (2–5 plain words each, not hashtags) that this audience would type — the goal, the job or "
+        "stage of life, the routine, the place (India when it fits), 'productivity app', 'daily accountability' — these go in "
+        "square brackets under the caption.\n"
         "Reply as JSON {\"what_i_see\": \"one plain sentence on what is literally in the picture(s)\", "
-        "\"audience\": \"who this speaks to — one of students | pro | fitness | skills | founders | habits | exam | general\", "
-        "\"caption_instagram\": \"≤350 chars\", \"caption_facebook\": \"≤450 chars, may be a little fuller\", "
-        "\"keywords\": [\"feelivate\", \"...\"]}\n"
+        "\"audience\": \"one of students | pro | fitness | skills | founders | habits | exam | general\", "
+        "\"caption_instagram\": \"the body only, lines separated by \\n, ≤600 chars\", "
+        "\"caption_facebook\": \"same body, may be a little fuller, ≤700 chars\", "
+        "\"hashtags\": [\"careergrowth\", \"...\"], \"keywords\": [\"software engineer career growth\", \"...\"]}\n"
         + json.dumps({"file_name": title, "owner_note": note, "media": media,
                       "audience": (audience if audience and audience != "auto" else "decide from the picture"),
                       "allowed_claims": allowed, "banned": banned, "recent_captions_for_voice": examples}, ensure_ascii=False),
-        model=str(s["llm_model"]), max_output_tokens=800, temperature=0.7, images=images or None,
+        model=str(s["llm_model"]), max_output_tokens=1000, temperature=0.7, images=images or None,
     )
     if r:
         r.usage(res)
-    ig = str((res or {}).get("caption_instagram") or "")[:700]
-    fb = str((res or {}).get("caption_facebook") or "")[:900]
+    ig = str((res or {}).get("caption_instagram") or "")[:900]
+    fb = str((res or {}).get("caption_facebook") or "")[:1000]
     seen = str((res or {}).get("what_i_see") or "")[:300]
     aud = str((res or {}).get("audience") or "").strip().lower()
     aud = aud if aud in ("students", "pro", "fitness", "skills", "founders", "habits", "exam", "general") else ""
-    keywords = _clean_keywords((res or {}).get("keywords"), banned)
-    if len(ig) < 40 or len(fb) < 40 or _banned_hit(ig + " " + fb, banned):
+    tags = _clean_keywords((res or {}).get("hashtags"), banned, limit=6)
+    if len(tags.split()) < 3:
+        tags = _clean_keywords(default_tags, banned, limit=6) or default_tags
+    block = _clean_phrases((res or {}).get("keywords"), banned)
+    if len(block.split(",")) < 4:
+        block = DEFAULT_KEYWORDS
+    if len(ig) < 40 or len(fb) < 40 or _banned_hit(ig + " " + fb + " " + block, banned):
         ig = fb = (note.strip()[:300] + ("\n\n" if note.strip() else "") + fallback) if note and len(note.strip()) > 20 else fallback
+        block = DEFAULT_KEYWORDS
         seen = seen or ""
-    if len(keywords.split()) < 5:
-        keywords = _clean_keywords(default_tags, banned) or default_tags
-    return {"instagram": ig, "facebook": fb, "keywords": keywords, "seen": seen, "audience": aud}
+    ig = _with_close(ig, CLOSE_IG, tags)
+    fb = _with_close(fb, CLOSE_FB, tags)
+    return {"instagram": ig, "facebook": fb, "keywords": block, "seen": seen, "audience": aud}
