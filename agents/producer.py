@@ -13,7 +13,7 @@ to be true to the product. Either way the banned-word check runs in code.
 """
 import json
 from datetime import datetime
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session as DBSession
 
@@ -209,15 +209,17 @@ def _clean_keywords(raw: Any, banned: List[str], limit: int = 15) -> str:
     return " ".join("#" + t for t in items)
 
 
-def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, media: str = "video") -> Dict[str, str]:
+def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, media: str = "video",
+                 images: Optional[List[bytes]] = None) -> Dict[str, str]:
     """Caption + keyword line for a file the owner supplied (video, image, carousel). The model
-    writes from the title/note inside the allowed claims, in the voice of the page's own recent
-    posts; without a model (or on a banned word) the audience bank is used. Keywords are the
-    hashtags that go under the caption — a mix of broad-reach and niche terms, for the owner to
-    review. Stories carry no caption on either platform, so they get an empty one."""
+    LOOKS at the file first — the image(s), or stills taken through the video — says what it
+    sees, and writes from that, inside the allowed claims and in the voice of the page's own
+    recent posts. The title/note only add context. Without a model (or on a banned word) the
+    audience bank is used. Keywords are the hashtags under the caption — broad-reach plus
+    niche — for the owner to review. Stories carry no caption, so they get an empty one."""
     s = get_all(db)
     if media == "story":
-        return {"instagram": "", "facebook": "", "keywords": ""}
+        return {"instagram": "", "facebook": "", "keywords": "", "seen": ""}
     brief = latest_brief(db)
     allowed = json.loads(brief.allowed_claims) if brief and brief.allowed_claims else []
     banned = json.loads(brief.banned_claims) if brief and brief.banned_claims else []
@@ -226,30 +228,43 @@ def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, me
     default_tags = str(s.get("post_hashtags") or "")
     what = _MEDIA_WORDS.get(media, _MEDIA_WORDS["video"])
     examples = recent_captions()
+    images = [b for b in (images or []) if b][:6]
+    if images:
+        looking = (f"Attached: {len(images)} stills from the video, in order (first = opening)." if media == "video"
+                   else f"Attached: the image{'s' if len(images) > 1 else ''} that will be posted" + (" (carousel, in order)." if len(images) > 1 else "."))
+        looking += (" LOOK FIRST. Describe to yourself what is literally there — the person, the room, the phone or laptop screen, "
+                    "any words on screen, the mood — and write the caption from THAT. Never describe something that is not visible. "
+                    "The file name and note below are only hints; if they disagree with what you see, trust what you see.")
+    else:
+        looking = "No picture is attached; write from the title and note."
     res = llm.ask(
-        f"You write social captions for Feelivate's own Instagram and Facebook Page. This one is for {what}.\n"
+        f"You write social captions for Feelivate's own Instagram and Facebook Page. This one is for {what}. {looking}\n"
         "Feelivate: an AI accountability partner — you type one goal, it builds a 7-day plan you lock, sends one task a day "
         "by email, asks for a 60-second voice note at night, and writes an honest report on Sunday. Free in early access at feelivate.com.\n"
-        "Standard: a first line that stops the scroll (a true, specific moment — not a question, not clickbait), then 2–4 short lines "
-        "that show what the viewer sees in the file, one line on what Feelivate does about it, and a last line that ends with "
-        "'Free on feelivate.com'. Plain words, short sentences, no emojis, no exclamation marks, no guarantees, nothing about the "
-        "viewer's mental health, only the allowed claims, never the banned words. Match the voice of the page's recent captions "
-        "when examples are given. Do NOT put hashtags inside the captions.\n"
+        "Standard: a first line that stops the scroll (a true, specific moment taken from what you see — not a question, not "
+        "clickbait), then 2–4 short lines that walk through what the viewer sees, one line on what Feelivate does about it, and a "
+        "last line that ends with 'Free on feelivate.com'. Plain words, short sentences, no emojis, no exclamation marks, no "
+        "guarantees, nothing about the viewer's mental health, only the allowed claims, never the banned words. Match the voice of "
+        "the page's recent captions when examples are given. Do NOT put hashtags inside the captions.\n"
         "Keywords: 12–15 hashtags for reach — about half broad (large audiences in productivity / study / habits / self-improvement), "
-        "half specific to this file's audience and scene; lowercase, no spaces, no banned words, no duplicates; put 'feelivate' first.\n"
-        "Reply as JSON {\"caption_instagram\": \"≤350 chars\", \"caption_facebook\": \"≤450 chars, may be a little fuller\", "
+        "half specific to what is in this file (the scene, the audience, the activity); lowercase, no spaces, no banned words, "
+        "no duplicates; put 'feelivate' first.\n"
+        "Reply as JSON {\"what_i_see\": \"one plain sentence on what is literally in the picture(s)\", "
+        "\"caption_instagram\": \"≤350 chars\", \"caption_facebook\": \"≤450 chars, may be a little fuller\", "
         "\"keywords\": [\"feelivate\", \"...\"]}\n"
-        + json.dumps({"title": title, "what_it_shows": note, "media": media, "audience": audience, "allowed_claims": allowed,
+        + json.dumps({"file_name": title, "owner_note": note, "media": media, "audience": audience, "allowed_claims": allowed,
                       "banned": banned, "recent_captions_for_voice": examples}, ensure_ascii=False),
-        model=str(s["llm_model"]), max_output_tokens=700, temperature=0.7,
+        model=str(s["llm_model"]), max_output_tokens=800, temperature=0.7, images=images or None,
     )
     if r:
         r.usage(res)
     ig = str((res or {}).get("caption_instagram") or "")[:700]
     fb = str((res or {}).get("caption_facebook") or "")[:900]
+    seen = str((res or {}).get("what_i_see") or "")[:300]
     keywords = _clean_keywords((res or {}).get("keywords"), banned)
     if len(ig) < 40 or len(fb) < 40 or _banned_hit(ig + " " + fb, banned):
         ig = fb = (note.strip()[:300] + ("\n\n" if note.strip() else "") + fallback) if note and len(note.strip()) > 20 else fallback
+        seen = seen or ""
     if len(keywords.split()) < 5:
         keywords = _clean_keywords(default_tags, banned) or default_tags
-    return {"instagram": ig, "facebook": fb, "keywords": keywords}
+    return {"instagram": ig, "facebook": fb, "keywords": keywords, "seen": seen}

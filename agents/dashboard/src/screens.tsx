@@ -521,8 +521,9 @@ function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onC
                 <div style={{ minWidth: 0, flex: 1 }}>
                   <div style={{ fontWeight: 700 }}>{c?.name}</div>
                   <div className="muted">{fmtLabel(p.format)} · {ps.map((x: any) => x.platform === 'instagram' ? 'Instagram' : 'Facebook').join(' + ')}</div>
-                  {prep ? <div style={{ marginTop: 6 }}><Pill kind="warn">preparing caption, keywords{c.type === 'video' ? ', cover' : ''}…</Pill></div> : (
+                  {prep ? <div style={{ marginTop: 6 }}><Pill kind="warn">looking at the {c.type === 'video' ? 'video' : 'image'}, writing caption and keywords{c.type === 'video' ? ', picking a cover' : ''}…</Pill></div> : (
                     <>
+                      {c.brief?.seen && <div className="muted" style={{ fontSize: 11.5, marginTop: 4, fontStyle: 'italic' }}>AI saw: {c.brief.seen}</div>}
                       <div style={{ marginTop: 6, whiteSpace: 'pre-wrap', maxHeight: 76, overflow: 'hidden' }}>{p.caption || <span className="muted">no caption</span>}</div>
                       {p.hashtags && <div className="muted" style={{ fontSize: 11.5, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{p.hashtags}</div>}
                     </>
@@ -720,6 +721,7 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
               )}
               <div className="muted" style={{ fontSize: 12, marginTop: 8 }}>{fmtLabel(ps[0].format)}{items.length > 1 ? ` · ${items.length} files` : ''} · {c?.audience}{c?.length_sec ? ` · ${Math.round(c.length_sec)}s` : ''} · uploaded {ps[0].date}</div>
               {c?.brief?.preparing && <div style={{ marginTop: 6 }}><Pill kind="warn">preparing…</Pill></div>}
+              {c?.brief?.seen && <div className="muted" style={{ fontSize: 11.5, marginTop: 6, fontStyle: 'italic' }}>AI saw: {c.brief.seen}</div>}
               <CoverStrip c={c} approver={!!session.approver && ps.every((p: any) => !['published', 'publishing'].includes(p.status))} busy={busy} onPick={(url) => act(() => api.coverSet(c.id, url), 'Cover changed')} />
               {session.approver && c?.status !== 'retired' && ps.some((p: any) => ['published', 'publishing', 'scheduled', 'drafted', 'rendered', 'approved'].includes(p.status)) && (
                 <button className="ghost sm" style={{ marginTop: 6, color: 'var(--bad)' }} disabled={busy} onClick={() => {

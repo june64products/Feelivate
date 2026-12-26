@@ -67,6 +67,21 @@ def extract(data: bytes, n: int = 6, width: int = 540) -> Tuple[List[Tuple[float
     return out, dur
 
 
+def shrink(data: bytes, box: Tuple[int, int] = (540, 960), quality: int = 80) -> bytes:
+    """A small JPEG of an image for the model to look at (cheap in tokens). Falls back to the
+    bytes as given when Pillow cannot read them."""
+    try:
+        from PIL import Image, ImageOps
+        im = Image.open(io.BytesIO(data))
+        im = ImageOps.exif_transpose(im).convert("RGB")
+        im.thumbnail(box)
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=quality)
+        return buf.getvalue()
+    except Exception:
+        return data
+
+
 def score(jpeg: bytes) -> Dict[str, float]:
     """Brightness, contrast and edge density — a cheap stand-in for 'clear and readable'."""
     try:

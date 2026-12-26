@@ -764,7 +764,7 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
             mid, public = _put_media(db, name, data, mime, ext, who, base)
         except RuntimeError as e:
             raise HTTPException(status_code=502, detail=f"{name}: {e}")
-        stored.append({"media_id": mid, "url": public, "kind": fkind, "mime": mime, "name": name, "bytes": data if fkind == "video" else b""})
+        stored.append({"media_id": mid, "url": public, "kind": fkind, "mime": mime, "name": name, "bytes": data})
     if not stored:
         raise HTTPException(status_code=400, detail="no files")
 
@@ -824,6 +824,7 @@ async def media_upload(request: Request, files: List[UploadFile] = File(...), no
                      "platforms": platforms, "post_ids": post_ids, "status": "preparing"})
     db.commit()
     payload = {c_id: {"title": title, "fmt": fmt, "ctype": ctype, "video": next((i.get("bytes") for i in items if i["kind"] == "video"), b"") or b"",
+                      "images": [i.get("bytes") or b"" for i in items if i["kind"] == "image"][:4],
                       "media_id": items[0]["media_id"]} for c_id, (ctype, fmt, items, title) in zip(cids, groups)}
     link = f"{base}/"
     if os.getenv("MK_PREPARE_SYNC", "0") == "1":
@@ -857,10 +858,13 @@ def _prepare_batch(cids: List[int], payload: Dict[int, Dict[str, Any]], who: str
                     continue
                 brief = json.loads(c.brief_json or "{}")
                 info = payload.get(cid, {})
+                # what the model will LOOK at when writing the caption: the image(s), or the video's stills
+                look: List[bytes] = [frames.shrink(b) for b in (info.get("images") or []) if b]
                 # 1. covers for a video
                 if info.get("video") and info.get("fmt") != "story":
                     try:
                         stills, dur = frames.extract(info["video"])
+                        look = [frames.shrink(j) for _, j in stills]
                         if dur:
                             c.length_sec = float(dur)
                         covers = []
@@ -880,7 +884,11 @@ def _prepare_batch(cids: List[int], payload: Dict[int, Dict[str, Any]], who: str
                     except Exception as e:
                         r.warn(f"#{cid} covers skipped: {type(e).__name__}: {str(e)[:120]}")
                 # 2. caption + keywords
-                caps = producer.captions_for(db, c.name, note, audience, r=r, media=("story" if info.get("fmt") == "story" else (info.get("ctype") or c.type or "video")))
+                caps = producer.captions_for(db, c.name, note, audience, r=r, media=("story" if info.get("fmt") == "story" else (info.get("ctype") or c.type or "video")),
+                                             images=look)
+                if caps.get("seen"):
+                    brief["seen"] = caps["seen"]
+                    r.log(f"#{cid} the model saw: {caps['seen'][:140]}")
                 # 3. the proposed moment
                 when = slots[n] if (mode == "plan" and n < len(slots)) else (at_when if mode == "at" else None)
                 for p in db.query(MkPost).filter(MkPost.creative_id == cid).all():
