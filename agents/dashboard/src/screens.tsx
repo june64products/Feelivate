@@ -500,10 +500,11 @@ type SaveArgs = { caption: string; hashtags: string; fbCaption: string };
 
 /** New uploads: one card per file, the AI's caption right under it — editable — plus keywords,
  *  cover and time. One "Looks good" for all of them. */
-function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onCover, onSave, onRemove }: {
+function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onCover, onSave, onRemove, onNow, onSchedule }: {
   groups: any[][]; approver: boolean; busy: boolean; publishMode: string;
   onPropose: (cid: number, iso: string | null) => void; onConfirm: () => void; onCover: (cid: number, url: string) => void;
   onSave: (ps: any[], v: SaveArgs) => Promise<any>; onRemove: (cid: number) => void;
+  onNow: (cid: number) => void; onSchedule: (cid: number, iso: string) => void;
 }) {
   const [edit, setEdit] = useState<Record<number, string>>({});
   const [cap, setCap] = useState<Record<number, string>>({});      // by post id
@@ -517,7 +518,7 @@ function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onC
     <div className="card section" style={{ border: '2px solid var(--ink)' }}>
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <h3 style={{ margin: 0 }}>New uploads <span className="muted" style={{ fontWeight: 500, fontSize: 12 }}>{ready} ready{preparing ? ` · ${preparing} being written` : ''} · nothing goes out until you press the button</span></h3>
-        {approver && <button className="btn ok sm" disabled={busy || !ready} onClick={() => { if (confirm(`Looks good? ${ready} post(s) go to their time — future ones to the calendar, the rest right now (${publishMode}).`)) onConfirm(); }}>Looks good — publish / schedule {ready}</button>}
+        {approver && groups.length > 1 && <button className="btn ok sm" disabled={busy || !ready} onClick={() => { if (confirm(`All ${ready} at once? Each goes to its own time — future ones to the calendar, the rest right now (${publishMode}).`)) onConfirm(); }}>All {ready} at once — publish / schedule</button>}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 12, marginTop: 10 }}>
         {groups.map((ps) => {
@@ -567,17 +568,22 @@ function Review({ groups, approver, busy, publishMode, onPropose, onConfirm, onC
                   {dirty && <div style={{ marginTop: 6 }}><button className="btn sm" disabled={busy} onClick={save}>Save</button> <span className="muted" style={{ fontSize: 11.5 }}>(also saves when you click away)</span></div>}
                 </div>
               )}
-              {!prep && approver && (
-                <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
-                  <div className="muted" style={{ fontSize: 11.5 }}>Goes out {ig.scheduled_at ? `on ${new Date(ig.scheduled_at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : 'as soon as you say OK'}</div>
-                  <div className="row" style={{ gap: 4, marginTop: 4, flexWrap: 'wrap' }}>
-                    <input type="datetime-local" value={val} onChange={(e) => setEdit({ ...edit, [c.id]: e.target.value })} style={{ padding: 5, border: '1px solid var(--line-2)', borderRadius: 6, fontSize: 12 }} />
-                    {changed && <button className="ghost sm" disabled={busy} onClick={() => { onPropose(c.id, val ? new Date(val).toISOString() : null); setEdit(({ [c.id]: _, ...rest }) => rest); }}>Set</button>}
-                    {ig.scheduled_at && !changed && <button className="ghost sm" disabled={busy} onClick={() => onPropose(c.id, null)}>Right away</button>}
-                    <button className="ghost sm" style={{ color: 'var(--bad)', marginLeft: 'auto' }} disabled={busy} onClick={() => { if (confirm('Remove this upload?')) onRemove(c.id); }}>Remove</button>
+              {!prep && approver && (() => {
+                const future = val && new Date(val).getTime() > Date.now() + 60 * 1000;
+                return (
+                  <div style={{ marginTop: 10, borderTop: '1px solid var(--line)', paddingTop: 8 }}>
+                    <div style={{ fontSize: 12, fontWeight: 700 }}>When</div>
+                    <div className="row" style={{ gap: 6, marginTop: 4, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <button className="btn ok sm" disabled={busy || dirty} title={dirty ? 'Save the caption first (click outside the box)' : ''} onClick={() => { if (confirm(`Post "${c?.name}" now on ${ps.map((x: any) => x.platform).join(' + ')}?`)) onNow(c.id); }}>Post now</button>
+                      <span className="muted" style={{ fontSize: 12 }}>or</span>
+                      <input type="datetime-local" value={val} onChange={(e) => setEdit({ ...edit, [c.id]: e.target.value })} onBlur={() => { if (changed) { onPropose(c.id, val ? new Date(val).toISOString() : null); setEdit(({ [c.id]: _, ...rest }) => rest); } }} style={{ padding: 5, border: '1px solid var(--line-2)', borderRadius: 6, fontSize: 12 }} />
+                      <button className="btn sm" disabled={busy || dirty || !future} title={!future ? 'Pick a time in the future first' : ''} onClick={() => onSchedule(c.id, new Date(val).toISOString())}>Schedule{future ? ` for ${new Date(val).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}` : ''}</button>
+                      <button className="ghost sm" style={{ color: 'var(--bad)', marginLeft: 'auto' }} disabled={busy} onClick={() => { if (confirm('Remove this upload?')) onRemove(c.id); }}>Remove</button>
+                    </div>
+                    <div className="muted" style={{ fontSize: 11.5, marginTop: 4 }}>{future ? 'Pick a time and press Schedule, or Post now.' : 'No future time set → Post now. Pick a date-time to schedule it instead.'} The green button at the top does all cards at once.</div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           );
         })}
@@ -659,7 +665,9 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
 
       {data.page_configured && <Channels />}
 
-      {reviewGroups.length > 0 && <Review groups={reviewGroups} approver={!!session.approver} busy={busy} publishMode={data.publish_mode} onPropose={(cid, iso) => act(() => api.propose(cid, iso), iso ? `Proposed ${new Date(iso).toLocaleString()}` : 'Will go right after your OK')} onConfirm={confirmAll} onCover={(cid, url) => act(() => api.coverSet(cid, url), 'Cover changed')} onSave={saveGroup} onRemove={cancel} />}
+      {reviewGroups.length > 0 && <Review groups={reviewGroups} approver={!!session.approver} busy={busy} publishMode={data.publish_mode} onPropose={(cid, iso) => act(() => api.propose(cid, iso), iso ? `Proposed ${new Date(iso).toLocaleString()}` : 'Will go right after your OK')} onConfirm={confirmAll} onCover={(cid, url) => act(() => api.coverSet(cid, url), 'Cover changed')} onSave={saveGroup} onRemove={cancel}
+        onNow={(cid) => act(() => api.creativeSchedule(cid, null), `Posting now (${data.publish_mode})`)}
+        onSchedule={(cid, iso) => act(async () => { await api.creativeSchedule(cid, iso); setShowCal(true); }, `Scheduled for ${new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} — see the calendar`)} />}
 
       {showCal && <Calendar posts={data.posts} approver={!!session.approver} busy={busy} onMove={(cid, iso) => move(cid, iso)} onCancel={cancel} onPostNow={(cid) => move(cid, null)} />}
 
