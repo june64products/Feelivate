@@ -250,10 +250,12 @@ def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, me
         "half specific to what is in this file (the scene, the audience, the activity); lowercase, no spaces, no banned words, "
         "no duplicates; put 'feelivate' first.\n"
         "Reply as JSON {\"what_i_see\": \"one plain sentence on what is literally in the picture(s)\", "
+        "\"audience\": \"who this speaks to — one of students | pro | fitness | skills | founders | habits | exam | general\", "
         "\"caption_instagram\": \"≤350 chars\", \"caption_facebook\": \"≤450 chars, may be a little fuller\", "
         "\"keywords\": [\"feelivate\", \"...\"]}\n"
-        + json.dumps({"file_name": title, "owner_note": note, "media": media, "audience": audience, "allowed_claims": allowed,
-                      "banned": banned, "recent_captions_for_voice": examples}, ensure_ascii=False),
+        + json.dumps({"file_name": title, "owner_note": note, "media": media,
+                      "audience": (audience if audience and audience != "auto" else "decide from the picture"),
+                      "allowed_claims": allowed, "banned": banned, "recent_captions_for_voice": examples}, ensure_ascii=False),
         model=str(s["llm_model"]), max_output_tokens=800, temperature=0.7, images=images or None,
     )
     if r:
@@ -261,10 +263,12 @@ def captions_for(db: DBSession, title: str, note: str, audience: str, r=None, me
     ig = str((res or {}).get("caption_instagram") or "")[:700]
     fb = str((res or {}).get("caption_facebook") or "")[:900]
     seen = str((res or {}).get("what_i_see") or "")[:300]
+    aud = str((res or {}).get("audience") or "").strip().lower()
+    aud = aud if aud in ("students", "pro", "fitness", "skills", "founders", "habits", "exam", "general") else ""
     keywords = _clean_keywords((res or {}).get("keywords"), banned)
     if len(ig) < 40 or len(fb) < 40 or _banned_hit(ig + " " + fb, banned):
         ig = fb = (note.strip()[:300] + ("\n\n" if note.strip() else "") + fallback) if note and len(note.strip()) > 20 else fallback
         seen = seen or ""
     if len(keywords.split()) < 5:
         keywords = _clean_keywords(default_tags, banned) or default_tags
-    return {"instagram": ig, "facebook": fb, "keywords": keywords, "seen": seen}
+    return {"instagram": ig, "facebook": fb, "keywords": keywords, "seen": seen, "audience": aud}

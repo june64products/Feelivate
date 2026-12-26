@@ -556,8 +556,8 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
   const [page, setPage] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
-  const [note, setNote] = useState('');
-  const [audience, setAudience] = useState('habits');
+  const note = '';            // the AI reads the file itself; no note to type
+  const audience = 'auto';    // inferred by the AI from the picture
   const [kind, setKind] = useState<'feed' | 'story'>('feed');
   const [carousel, setCarousel] = useState<'auto' | '0'>('auto');
   const [where, setWhere] = useState<'instagram,facebook' | 'instagram' | 'facebook'>('instagram,facebook');
@@ -594,7 +594,7 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
       const r = await api.upload(files, note, audience, kind, carousel, plan, setPct);
       const n = r.uploaded.length;
       show(`${n} post${n === 1 ? '' : 's'} uploaded — preparing caption, keywords${vidCount ? ', cover frames' : ''} and ${r.mode === 'now' ? '“right away”' : r.mode === 'plan' ? `a plan (${perDay} a day at ${slotText})` : r.mode === 'at' ? 'your time' : 'nothing yet'}. Review in a moment, then press “Looks good”.`);
-      setFiles([]); setNote(''); setWhen1(''); reload(); onChange();
+      setFiles([]); setWhen1(''); reload(); onChange();
     } catch (e: any) { show(e.message, true); } finally { setBusy(false); setPct(null); }
   };
   const move = (cid: number, iso: string | null) => act(() => api.creativeSchedule(cid, iso), iso ? `Moved to ${new Date(iso).toLocaleString()}` : `Posting now (${data.publish_mode})`);
@@ -637,14 +637,14 @@ export function Posting({ session, show, onChange }: { session: Session; show: S
               <option value="feed">Feed post (video → Reel, images → image post)</option>
               <option value="story">Story (24 hours, no caption)</option>
             </select></label>
-            {kind === 'feed' && imgCount >= 2 ? (
+            {kind === 'feed' && imgCount >= 2 && (
               <label>{imgCount} images<select value={carousel} onChange={(e) => setCarousel(e.target.value as any)}>
                 <option value="auto">One carousel (swipe through, up to 10)</option>
                 <option value="0">Separate posts, one per image</option>
               </select></label>
-            ) : <label>Audience<select value={audience} onChange={(e) => setAudience(e.target.value)}>{['students', 'pro', 'fitness', 'skills', 'founders', 'habits', 'exam', 'general'].map((a) => <option key={a}>{a}</option>)}</select></label>}
-            <label className="full">What it shows (helps the caption){kind === 'story' ? <span className="muted"> — stories carry no caption; this is just a note for you</span> : null}<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. a student who plans on day one and quits by Wednesday" /></label>
+            )}
           </div>
+          <p className="muted" style={{ fontSize: 12.5, margin: '8px 0 0' }}>Nothing else to fill in. After upload the AI looks at the file, writes the caption and keywords, picks a cover for a reel and proposes a time — you review once and press “Looks good”.</p>
           {files.length > 0 && (
             <div style={{ marginTop: 12, padding: '10px 12px', border: '1px solid var(--line)', borderRadius: 10 }}>
               <div style={{ fontWeight: 700, fontSize: 13.5 }}>Plan</div>

@@ -889,6 +889,8 @@ def _prepare_batch(cids: List[int], payload: Dict[int, Dict[str, Any]], who: str
                 if caps.get("seen"):
                     brief["seen"] = caps["seen"]
                     r.log(f"#{cid} the model saw: {caps['seen'][:140]}")
+                if caps.get("audience") and (c.audience or "auto") in ("auto", "", "general"):
+                    c.audience = caps["audience"]          # the model decided who the file speaks to
                 # 3. the proposed moment
                 when = slots[n] if (mode == "plan" and n < len(slots)) else (at_when if mode == "at" else None)
                 for p in db.query(MkPost).filter(MkPost.creative_id == cid).all():
