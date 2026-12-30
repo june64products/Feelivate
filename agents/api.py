@@ -11,6 +11,7 @@ import hmac
 import json
 import mimetypes
 import os
+import re
 import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
@@ -88,6 +89,35 @@ _checks: Dict[str, Any] = {"at": 0.0, "data": None}
 _checks_lock = threading.Lock()
 
 
+_META_WHEN = re.compile(r"(?:\w+day,\s*)?(?P<d>\d{1,2}-[A-Za-z]{3}-\d{2})\s+(?P<t>\d{1,2}:\d{2}:\d{2})\s+(?P<z>PST|PDT)")
+_META_HINTS = (
+    ("session has expired", "the Page token came from a short-lived token — extend the user token first, then read me/accounts with the extended one"),
+    ("cannot parse access token", "the saved value is not a token — copy the whole string, no quotes and no line break"),
+    ("session has been invalidated", "the Facebook password changed — generate both tokens again"),
+    ("malformed access token", "the saved value is cut off — copy the whole token"),
+)
+
+
+def _meta_reason(e: Exception) -> str:
+    """Meta's own words on one line. Meta stamps its token errors in US Pacific time,
+    which reads as a foreign clock here, so show them in IST and add the usual fix."""
+    msg = " ".join(str(e).split())
+
+    def _ist(m: "re.Match") -> str:
+        try:
+            t = datetime.strptime(f"{m.group('d')} {m.group('t')}", "%d-%b-%y %H:%M:%S")
+        except ValueError:
+            return m.group(0)
+        return (t + timedelta(hours=13 if m.group("z") == "PST" else 12, minutes=30)).strftime("%d %b %Y, %H:%M IST")
+
+    msg = _META_WHEN.sub(_ist, msg)
+    low = msg.lower()
+    for needle, hint in _META_HINTS:
+        if needle in low:
+            return f"{msg[:200]} — {hint}"
+    return msg[:200]
+
+
 def _self_checks(db: DBSession) -> Dict[str, Any]:
     """Does the model answer, does the Page token work — public names only, no
     secrets, refreshed at most every 10 minutes so /health stays cheap."""
@@ -105,7 +135,7 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
                 out["ads"] = {"ok": True, "account": acc.get("name"), "currency": acc.get("currency"),
                               "status": acc.get("account_status")}
             except Exception as e:
-                out["ads"] = {"ok": False, "reason": " ".join(str(e).split())[:200]}
+                out["ads"] = {"ok": False, "reason": _meta_reason(e)}
         if llm.available():
             st = llm.status(str(s.get("llm_model") or llm.DEFAULT_MODEL), str(s.get("llm_model_pro") or llm.DEFAULT_MODEL))
             out["llm"] = {"ok": bool(st.get("ok")), "model": st.get("model"), "reason": (st.get("reason") or "")[:120] or None,
@@ -117,7 +147,7 @@ def _self_checks(db: DBSession) -> Dict[str, Any]:
                 out["page"] = {"ok": True, "page": (me.get("page") or {}).get("name"),
                                "instagram": (me.get("instagram") or {}).get("username")}
             except Exception as e:
-                out["page"] = {"ok": False, "reason": " ".join(str(e).split())[:200]}
+                out["page"] = {"ok": False, "reason": _meta_reason(e)}
     except Exception as e:
         out["error"] = str(e)[:120]
     with _checks_lock:
