@@ -922,26 +922,80 @@ def get_countdown_for_user(user, db, today_iso):
     return (note, session) if note else None
 
 
+_PLAN_MONTHS = {
+    'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
+    'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12
+}
+
+
+def _parse_month_day(day_str):
+    """(month, day) from a plan label like 'Jun 5 (Thu)'. No year is stored."""
+    m = re.search(r'([A-Za-z]+)\s+(\d{1,2})', str(day_str))
+    if not m:
+        return None
+    month_num = _PLAN_MONTHS.get(m.group(1).lower()[:3])
+    if not month_num:
+        return None
+    return month_num, int(m.group(2))
+
+
 def _parse_plan_date(day_str, reference_year):
     """
     Parse a date from plan day strings like 'Jun 5 (Thu)', 'May 28 (Wed)'.
     Returns datetime.date or None.
     """
     from datetime import date as DateObj
-    MONTHS = {
-        'jan': 1, 'feb': 2, 'mar': 3, 'apr': 4, 'may': 5, 'jun': 6,
-        'jul': 7, 'aug': 8, 'sep': 9, 'oct': 10, 'nov': 11, 'dec': 12
-    }
-    m = re.search(r'([A-Za-z]+)\s+(\d{1,2})', str(day_str))
-    if not m:
-        return None
-    month_num = MONTHS.get(m.group(1).lower()[:3])
-    if not month_num:
+    md = _parse_month_day(day_str)
+    if not md:
         return None
     try:
-        return DateObj(reference_year, month_num, int(m.group(2)))
+        return DateObj(reference_year, md[0], md[1])
     except ValueError:
         return None
+
+
+def _shift_year(d, delta):
+    from datetime import date as DateObj
+    try:
+        return DateObj(d.year + delta, d.month, d.day)
+    except ValueError:              # 29 Feb into a common year
+        return DateObj(d.year + delta, d.month, d.day - 1)
+
+
+def _plan_day_dates(days, anchor):
+    """Real dates for a week's day labels.
+
+    The labels carry no year, so a week that runs from December into January
+    has to roll the year forward — stamping every label with today's year made
+    the January days land twelve months in the past and paused the user's
+    emails. `anchor` is the day the week is known to start on.
+    """
+    from datetime import date as DateObj
+    out, year, prev_month = [], anchor.year, None
+    for d in days:
+        label = d.get("day", "") if isinstance(d, dict) else d
+        md = _parse_month_day(label)
+        if not md:
+            out.append(None)
+            continue
+        month, day = md
+        if prev_month is not None and month < prev_month:
+            year += 1                               # Dec → Jan inside one week
+        prev_month = month
+        try:
+            out.append(DateObj(year, month, day))
+        except ValueError:
+            out.append(None)
+    # the week should sit near its anchor; if the guess is a whole year out
+    # (a December plan read in January), move the whole week together
+    first = next((x for x in out if x), None)
+    if first:
+        gap = (first - anchor).days
+        if gap < -180:
+            out = [_shift_year(x, 1) if x else None for x in out]
+        elif gap > 180:
+            out = [_shift_year(x, -1) if x else None for x in out]
+    return out
 
 
 # ╔══════════════════════════════════════════════════════════════╗
@@ -997,11 +1051,20 @@ def get_today_task_for_user(user, db):
         today_idx     = now_local.weekday()
         today_name    = now_local.strftime("%A").lower()   # "thursday"
         today_short   = now_local.strftime("%a").lower()   # "thu"
-        ref_year      = today.year
-
         # ── PAUSE logic: check if today is within plan date range ────────────
-        first_date = _parse_plan_date(days[0].get("day", ""), ref_year)
-        last_date  = _parse_plan_date(days[-1].get("day", ""), ref_year)
+        # Anchor the year-less day labels to the week's own start date, so a
+        # week that crosses New Year keeps running.
+        anchor = None
+        for _iso in (session.plan_starts_on, session.plan_start_date):
+            if _iso:
+                try:
+                    anchor = DateObj.fromisoformat(str(_iso)[:10])
+                    break
+                except ValueError:
+                    pass
+        _dates = [d for d in _plan_day_dates(days, anchor or today) if d]
+        first_date = _dates[0] if _dates else None
+        last_date  = _dates[-1] if _dates else None
 
         # A week scheduled to start later: no task until that day, whatever the
         # day labels say. (Labels are also checked below for older plans.)
